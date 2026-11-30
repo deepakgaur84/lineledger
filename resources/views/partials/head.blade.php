@@ -17,6 +17,11 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+@if (request()->routeIs('capture', 'expenses.capture'))
+    {{-- Fork: lets the phone capture page be added to the home screen. --}}
+    <link rel="manifest" href="/capture.webmanifest">
+    <meta name="theme-color" content="#111827">
+@endif
 
 @fonts
 
