@@ -216,7 +216,7 @@ it('shows a message when no organization has expenses available to the person', 
     $clerk = User::factory()->create();
     $clerk->companies()->sync([$this->company->id => [
         'role' => CompanyRole::Custom->value,
-        'sections' => [Section::Customers->value],
+        'sections' => json_encode([Section::Customers->value]),
     ]]);
 
     Livewire::actingAs($clerk)
