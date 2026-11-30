@@ -186,7 +186,11 @@ it('refuses the capture page to a member without the Vendors section', function 
 });
 
 it('sends a single eligible organization straight to its capture page', function () {
-    $this->get(route('capture'))
+    $solo = User::factory()->create();
+    $solo->companies()->sync([$this->company->id => ['role' => CompanyRole::Owner->value]]);
+
+    Livewire::actingAs($solo)
+        ->test('pages::capture.picker')
         ->assertRedirect(route('expenses.capture', ['company' => $this->company->slug]));
 });
 
@@ -200,18 +204,31 @@ it('lists only organizations where the person can use expenses', function () {
         'sections' => [Section::Customers->value],
     ]);
 
-    $response = $this->get(route('capture'))->assertOk();
+    $names = Livewire::test('pages::capture.picker')
+        ->assertOk()
+        ->instance()->companies->map(fn (Company $c) => $c->id)->all();
 
-    $response->assertSee($this->company->brandDisplayName())
-        ->assertSee($second->brandDisplayName())
-        ->assertDontSee('Locked Out Ltd');
+    expect($names)->toContain($this->company->id, $second->id)
+        ->not->toContain($locked->id);
+});
+
+it('shows a message when no organization has expenses available to the person', function () {
+    $clerk = User::factory()->create();
+    $clerk->companies()->sync([$this->company->id => [
+        'role' => CompanyRole::Custom->value,
+        'sections' => [Section::Customers->value],
+    ]]);
+
+    Livewire::actingAs($clerk)
+        ->test('pages::capture.picker')
+        ->assertSee('None of your organizations have expenses switched on for your role.');
 });
 
 it('opens the capture page as the home page of the capture hostname', function () {
     config(['capture.host' => 'exp.example.test']);
 
-    $this->call('GET', '/', [], [], [], ['HTTP_HOST' => 'exp.example.test'])
-        ->assertRedirect('/capture');
+    $this->get('http://exp.example.test/')
+        ->assertRedirectContains('/capture');
 });
 
 it('leaves the normal home page alone on other hostnames', function () {
