@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Contacts\SaveContact;
 use App\Actions\Purchasing\SaveExpense;
 use App\Enums\AccountSubtype;
 use App\Enums\ExpenseStatus;
@@ -20,6 +21,7 @@ use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
@@ -219,7 +221,7 @@ new #[Title('Capture expense')] class extends Component
         }
 
         Flux::toast(variant: 'success', text: __('Draft saved.'));
-        $this->resetForm();
+        $this->redirectRoute('capture', navigate: true);
     }
 
     public function postExpense(ExpensePoster $poster): void
@@ -232,21 +234,21 @@ new #[Title('Capture expense')] class extends Component
 
         try {
             $poster->post($expense);
-        } catch (PeriodLockedException $e) {
-            $this->addError('amount', $e->getMessage().' '.__('Saved as a draft instead.'));
-            $this->resetForm();
-
-            return;
-        } catch (RuntimeException $e) {
+        } catch (PeriodLockedException|RuntimeException $e) {
             // The draft stays, so nothing typed is lost; it can be posted from the full form.
-            $this->addError('amount', $e->getMessage().' '.__('Saved as a draft instead.'));
-            $this->resetForm();
+            Flux::toast(variant: 'warning', text: $e->getMessage().' '.__('Saved as a draft instead.'));
+            $this->redirectRoute('capture', navigate: true);
 
             return;
         }
 
         Flux::toast(variant: 'success', text: __('Expense posted.'));
-        $this->resetForm();
+        $this->redirectRoute('capture', navigate: true);
+    }
+
+    public function removePhoto(): void
+    {
+        $this->reset(['photo', 'aiNotice']);
     }
 
     private function persist(): ?Expense
@@ -279,35 +281,33 @@ new #[Title('Capture expense')] class extends Component
             return null;
         }
 
-        $contact = $this->matchVendor($this->payee_name);
+        $expense = DB::transaction(function () use ($cents): Expense {
+            // A name that is not in the contacts yet becomes a new supplier.
+            $name = trim($this->payee_name);
+            $contact = $this->matchVendor($name)
+                ?? app(SaveContact::class)->handle(['display_name' => $name], 'is_vendor');
 
-        $expense = app(SaveExpense::class)->handle([
-            'payment_account_id' => $this->payment_account_id,
-            'expense_date' => $this->expense_date,
-            'payee_contact_id' => $contact?->id,
-            'payee_name' => trim($this->payee_name),
-            'memo' => $this->memo !== '' ? $this->memo : null,
-            'lines' => [[
-                'account_id' => $this->account_id,
-                'description' => null,
-                'amount_cents' => $cents,
-                'tax_code_id' => $this->tax_code_id,
-                'amount_includes_tax' => true,
-            ]],
-        ]);
+            return app(SaveExpense::class)->handle([
+                'payment_account_id' => $this->payment_account_id,
+                'expense_date' => $this->expense_date,
+                'payee_contact_id' => $contact->id,
+                'payee_name' => $name,
+                'memo' => $this->memo !== '' ? $this->memo : null,
+                'lines' => [[
+                    'account_id' => $this->account_id,
+                    'description' => null,
+                    'amount_cents' => $cents,
+                    'tax_code_id' => $this->tax_code_id,
+                    'amount_includes_tax' => true,
+                ]],
+            ]);
+        });
 
         if ($this->photo !== null) {
             app(AttachmentService::class)->upload($expense, [$this->photo], Auth::id());
         }
 
         return $expense;
-    }
-
-    private function resetForm(): void
-    {
-        $this->reset(['payee_name', 'amount', 'account_id', 'tax_code_id', 'memo', 'photo', 'aiNotice']);
-        $this->expense_date = $this->company->currentDateTime()->toDateString();
-        unset($this->recentExpenses);
     }
 
     /**
@@ -361,13 +361,26 @@ new #[Title('Capture expense')] class extends Component
     </div>
 
     <form wire:submit.prevent class="space-y-4" data-test="capture-form">
-        <flux:field>
-            <flux:label>{{ __('Receipt photo') }}</flux:label>
-            <input type="file" wire:model="photo" accept="image/*,application/pdf" capture="environment"
-                class="block w-full text-sm" data-test="capture-photo" />
+        <div x-data class="space-y-2">
+            <input type="file" x-ref="photoInput" wire:model="photo" accept="image/*,application/pdf" class="hidden" data-test="capture-photo" />
+
+            <div class="flex items-center gap-2">
+                <flux:button type="button" icon="camera" x-on:click="$refs.photoInput.click()" data-test="capture-photo-button">
+                    {{ $photo === null ? __('Add receipt photo') : __('Change photo') }}
+                </flux:button>
+
+                @if ($photo !== null)
+                    <flux:button type="button" variant="ghost" icon="x-mark" wire:click="removePhoto" data-test="capture-photo-remove">{{ __('Remove') }}</flux:button>
+                @endif
+            </div>
+
+            @if ($photo !== null)
+                <flux:text class="truncate text-sm" data-test="capture-photo-name">{{ $photo->getClientOriginalName() }}</flux:text>
+            @endif
+
             <flux:error name="photo" />
             <div wire:loading wire:target="photo,readReceipt" class="text-sm text-muted-foreground">{{ __('Reading receipt…') }}</div>
-        </flux:field>
+        </div>
 
         @if ($this->aiAvailable)
             <flux:switch wire:model.live="useAi" :label="__('Read receipt with AI')" data-test="capture-use-ai" />

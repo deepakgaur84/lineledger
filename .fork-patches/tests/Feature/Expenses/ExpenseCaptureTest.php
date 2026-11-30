@@ -6,6 +6,7 @@ use App\Enums\ExpenseStatus;
 use App\Enums\Section;
 use App\Models\Account;
 use App\Models\Company;
+use App\Models\Contact;
 use App\Models\Expense;
 use App\Models\User;
 use App\Services\Inbox\OCR\Contracts\ReceiptIntelligence;
@@ -63,8 +64,7 @@ it('saves a captured receipt as a draft expense', function () {
         ->set('account_id', $this->category->id)
         ->call('saveDraft')
         ->assertHasNoErrors()
-        ->assertSet('payee_name', '')
-        ->assertSet('amount', '');
+        ->assertRedirect(route('capture'));
 
     $expense = Expense::firstOrFail();
 
@@ -81,13 +81,58 @@ it('posts a captured receipt', function () {
         ->set('amount', '23.50')
         ->set('account_id', $this->category->id)
         ->call('postExpense')
-        ->assertHasNoErrors();
+        ->assertHasNoErrors()
+        ->assertRedirect(route('capture'));
 
     $expense = Expense::firstOrFail();
 
     expect($expense->status)->toBe(ExpenseStatus::Posted)
         ->and($expense->journal_entry_id)->not->toBeNull()
         ->and($this->bank->fresh()->balance_cents)->toBe(-2350);
+});
+
+it('creates a supplier when the name is not in the contacts yet', function () {
+    expect(Contact::where('display_name', 'Brand New Cafe')->exists())->toBeFalse();
+
+    Livewire::test('pages::expenses.capture', ['company' => $this->company])
+        ->set('payment_account_id', $this->bank->id)
+        ->set('payee_name', 'Brand New Cafe')
+        ->set('amount', '12.00')
+        ->set('account_id', $this->category->id)
+        ->call('saveDraft')
+        ->assertHasNoErrors();
+
+    $contact = Contact::where('display_name', 'Brand New Cafe')->firstOrFail();
+
+    expect($contact->is_vendor)->toBeTrue()
+        ->and(Expense::firstOrFail()->payee_contact_id)->toBe($contact->id);
+});
+
+it('reuses an existing supplier instead of creating a duplicate', function () {
+    $existing = Contact::factory()->create(['display_name' => 'Corner Cafe', 'is_vendor' => true]);
+
+    Livewire::test('pages::expenses.capture', ['company' => $this->company])
+        ->set('payment_account_id', $this->bank->id)
+        ->set('payee_name', 'corner cafe')
+        ->set('amount', '12.00')
+        ->set('account_id', $this->category->id)
+        ->call('saveDraft')
+        ->assertHasNoErrors();
+
+    expect(Contact::where('display_name', 'like', 'corner cafe')->count())->toBe(1)
+        ->and(Expense::firstOrFail()->payee_contact_id)->toBe($existing->id);
+});
+
+it('shows the photo as a button, and lets it be removed', function () {
+    Storage::fake('local');
+
+    Livewire::test('pages::expenses.capture', ['company' => $this->company])
+        ->assertSeeHtml('data-test="capture-photo-button"')
+        ->set('useAi', false)
+        ->set('photo', UploadedFile::fake()->image('receipt.jpg'))
+        ->assertSee('receipt.jpg')
+        ->call('removePhoto')
+        ->assertSet('photo', null);
 });
 
 it('requires a payee, an amount and a category', function () {
