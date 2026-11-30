@@ -81,6 +81,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('companies/restore', 'pages::companies.restore')->name('companies.restore');
 
     Route::livewire('invitations/{invitation}/accept', 'pages::companies.accept-invitation')->name('invitations.accept');
+
+    // Fork: phone expense capture — pick an organization that has expenses on.
+    Route::livewire('capture', 'pages::capture.picker')->name('capture');
 });
 
 Route::middleware(['auth'])->group(function () {
@@ -232,6 +235,8 @@ Route::prefix('{company}')
         // Pay-now expenses (card / Interac / EFT / cash); coexists with cheques.
         Route::livewire('expenses', 'pages::expenses.index')->name('expenses.index');
         Route::livewire('expenses/create', 'pages::expenses.form')->name('expenses.create');
+        // Fork: phone-friendly single-receipt capture (before {expense} so it isn't captured as an id).
+        Route::livewire('expenses/capture', 'pages::expenses.capture')->name('expenses.capture');
         Route::livewire('expenses/{expense}', 'pages::expenses.show')->name('expenses.show');
         Route::livewire('expenses/{expense}/edit', 'pages::expenses.form')->name('expenses.edit');
 
