@@ -1271,6 +1271,10 @@ A phone-friendly page for logging one receipt at a time, installable to the home
 - **Own hostname (optional):** set `CAPTURE_HOST` (for example `exp.example.com`). That host's home page then opens `/capture`. The host must also be added to `TRUSTED_HOSTS` and forwarded by the reverse proxy. Leave `CAPTURE_HOST` empty to switch this off.
 - **Files:** `resources/views/pages/expenses/⚡capture.blade.php`, `resources/views/pages/capture/⚡picker.blade.php`, `routes/web.php`, `app/Http/Controllers/HomeController.php`, `config/capture.php`, `resources/views/partials/head.blade.php` (manifest link), `public/capture.webmanifest` and icons. Tests: `tests/Feature/Expenses/ExpenseCaptureTest.php`.
 
+## 31. Delete draft expenses
+
+Draft expenses could be edited but never discarded. The expense page's **Actions** menu now has **Delete draft** (with a confirmation) for drafts only, matching sales receipts and reimbursements. Posted expenses are still voided, never deleted. Files: `resources/views/pages/expenses/⚡show.blade.php`; tests in `tests/Feature/Expenses/DeleteDraftExpenseTest.php`.
+
 ## Fixes
 
 Bugs in **upstream's own code** that this fork fixed. Fixes to the fork's own features are not listed here (they are part of the feature's section).
