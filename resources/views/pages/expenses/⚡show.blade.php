@@ -97,6 +97,24 @@ new #[Title('Expense')] class extends Component {
         Flux::toast(variant: 'success', text: __('Expense voided.'));
         $this->redirectRoute('expenses.index', ['company' => $this->company->slug], navigate: true);
     }
+
+    /**
+     * Fork: a draft that was never posted can be thrown away (posted ones are voided).
+     */
+    #[GuardsEditLock]
+    public function deleteDraft(): void
+    {
+        if ($this->expense->journal_entry_id || $this->expense->status !== ExpenseStatus::Draft) {
+            Flux::toast(variant: 'danger', text: __('A posted expense cannot be deleted. Void it instead.'));
+
+            return;
+        }
+
+        $this->expense->delete();
+
+        Flux::toast(variant: 'success', text: __('Draft deleted.'));
+        $this->redirectRoute('expenses.index', ['company' => $this->company->slug], navigate: true);
+    }
 }; ?>
 
 <section class="w-full">
@@ -145,6 +163,11 @@ new #[Title('Expense')] class extends Component {
                     @if ($expense->status === ExpenseStatus::Draft)
                         <flux:menu.item class="lg:hidden" icon="pencil" :href="route('expenses.edit', ['company' => $company->slug, 'expense' => $expense->id])" wire:navigate data-test="edit-expense-menu-item">
                             {{ __('Edit') }}
+                        </flux:menu.item>
+                    @endif
+                    @if ($expense->status === ExpenseStatus::Draft)
+                        <flux:menu.item icon="trash" variant="danger" wire:click="deleteDraft" wire:confirm="{{ __('Delete this draft? This cannot be undone.') }}" data-test="delete-draft-expense-button">
+                            {{ __('Delete draft') }}
                         </flux:menu.item>
                     @endif
                     @if ($expense->status === ExpenseStatus::Posted)
