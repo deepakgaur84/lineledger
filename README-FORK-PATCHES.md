@@ -1273,7 +1273,7 @@ A phone-friendly page for logging one receipt at a time, installable to the home
 
 ## 31. Delete draft expenses
 
-Draft expenses could be edited but never discarded. The expense page's **Actions** menu now has **Delete draft** (with a confirmation) for drafts only, matching sales receipts and reimbursements. Posted expenses are still voided, never deleted. Files: `resources/views/pages/expenses/⚡show.blade.php`; tests in `tests/Feature/Expenses/DeleteDraftExpenseTest.php`.
+Draft expenses could be edited but never discarded. The expense page's **Actions** menu now has **Delete draft** (with a confirmation) for drafts only, matching sales receipts and reimbursements. Posted expenses are still voided, never deleted. Files: `resources/views/pages/expenses/⚡show.blade.php`; tests in `tests/Feature/Expenses/DeleteDraftExpenseTest.php`. It is edit-lock guarded like the other changing actions, so the upstream guard-list test `tests/Feature/EditLocks/Rollout/PurchasingAEditLockTest.php` carries a one-line fork change (`deleteDraft` added to the expense show page's expected list).
 
 ## Fixes
 
