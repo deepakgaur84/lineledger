@@ -66,6 +66,56 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         ];
     }
 
+    protected static function booted(): void
+    {
+        // However an account goes, what it minted goes first: an API key
+        // outlives its creator otherwise, with nobody's permissions to cap it.
+        static::deleting(function (User $user): void {
+            app(AccessRevoker::class)->revokeForAccountDeleted($user);
+        });
+    }
+
+    /**
+     * Mark the address verified, only if it is still the one this instance was
+     * loaded with: the link proved that address, and a change saved meanwhile
+     * must not inherit the proof.
+     */
+    public function markEmailAsVerified(): bool
+    {
+        $now = $this->freshTimestamp();
+
+        $updated = static::query()
+            ->whereKey($this->getKey())
+            ->where('email', $this->getRawOriginal('email'))
+            ->update(['email_verified_at' => $now]);
+
+        if ($updated === 0) {
+            return false;
+        }
+
+        $this->forceFill(['email_verified_at' => $now])->syncOriginalAttribute('email_verified_at');
+
+        return true;
+    }
+
+    /**
+     * A new address is always written together with its verification state.
+     * Saving only the changed column would leave a verification another
+     * request recorded for the old address standing for the new one.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getDirtyForUpdate(): array
+    {
+        $dirty = parent::getDirtyForUpdate();
+
+        if (array_key_exists('email', $dirty) && ! array_key_exists('email_verified_at', $dirty)) {
+            $dirty['email_verified_at'] = $this->attributes['email_verified_at'] ?? null;
+        }
+
+        return $dirty;
+    }
+
     /**
      * Whether a site admin has locked this account out of the platform.
      *

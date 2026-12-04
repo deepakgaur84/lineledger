@@ -58,7 +58,7 @@ class RecurringJournalEntryGenerator
             $row = $this->lockFresh($schedule);
             $company = Company::query()->findOrFail($row->company_id);
 
-            $reason = $this->blockingReason($row);
+            $reason = $this->withCompany($company, fn (): ?string => $this->blockingReason($row));
             if ($reason !== null) {
                 $this->pause($row, $reason);
 
@@ -149,7 +149,7 @@ class RecurringJournalEntryGenerator
                 throw new RuntimeException('This recurring schedule is paused or ended.');
             }
 
-            $reason = $this->blockingReason($row);
+            $reason = $this->withCompany($company, fn (): ?string => $this->blockingReason($row));
             if ($reason !== null) {
                 throw new RuntimeException($reason);
             }

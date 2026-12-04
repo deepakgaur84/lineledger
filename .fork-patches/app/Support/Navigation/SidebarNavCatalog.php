@@ -2,10 +2,12 @@
 
 namespace App\Support\Navigation;
 
+use App\Enums\Activity;
 use App\Enums\Country;
 use App\Enums\Section;
 use App\Models\Company;
 use App\Models\User;
+use App\Support\Access\RouteGate;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -16,7 +18,8 @@ use Illuminate\Support\Facades\Route;
  * Visibility mirrors the gating that previously lived inline in the sidebar:
  * a group is included only when the user can access its {@see Section}, and
  * individual links are gated by company feature flags, registered-route checks,
- * and jurisdiction. The Dashboard (always-visible home) and the Reports
+ * jurisdiction, and whether the user's roles let them open the link's page
+ * ({@see RouteGate}). The Dashboard (always-visible home) and the Reports
  * favorites list (its own Livewire island) are intentionally excluded.
  *
  * Each item carries a stable string key (e.g. "banking.import_statement") used
@@ -24,7 +27,7 @@ use Illuminate\Support\Facades\Route;
  * must remain stable. Group keys reuse the existing `data-sidebar-group` tokens
  * (e.g. "customers", "vendors") so saved expand/collapse cookies keep working.
  *
- * @phpstan-type NavItem array{key: string, label: string, icon: string, href: string, current: list<string>, section?: bool}
+ * @phpstan-type NavItem array{key: string, label: string, icon: string, href: string, current: list<string>, route?: string, section?: bool, badge?: string}
  * @phpstan-type NavGroup array{key: string, label: string, items: list<NavItem>}
  */
 class SidebarNavCatalog
@@ -151,7 +154,10 @@ class SidebarNavCatalog
 
         if ($featuresPayroll && $can(Section::Payroll)) {
             $items = [
-                self::item('payroll.overview', __('Overview'), 'banknotes', 'payroll.index', ['payroll.index']),
+                // Flux renders a group heading as plain text, so the
+                // Experimental badge sits on the group's first link.
+                self::item('payroll.overview', __('Overview'), 'banknotes', 'payroll.index', ['payroll.index'],
+                    badge: Section::Payroll->isExperimental() ? __('Experimental') : null),
                 self::item('payroll.employee_setup', __('Employee setup'), 'identification', 'payroll.employees.index', ['payroll.employees.*']),
                 self::item('payroll.staff_calendar', __('Staff calendar'), 'calendar-days', 'payroll.staff-calendar', ['payroll.staff-calendar']),
                 self::item('payroll.pay_runs', __('Pay runs'), 'calendar-days', 'pay-runs.index', ['pay-runs.*']),
@@ -252,17 +258,25 @@ class SidebarNavCatalog
     /**
      * @param  list<string>  $current  Route patterns matched for the active state.
      * @param  array<string, mixed>  $params  Route parameters for the href.
+     * @param  string|null  $badge  A short label shown beside the link, such as Experimental.
      * @return NavItem
      */
-    protected static function item(string $key, string $label, string $icon, string $route, array $current, array $params = []): array
+    protected static function item(string $key, string $label, string $icon, string $route, array $current, array $params = [], ?string $badge = null): array
     {
-        return [
+        $item = [
             'key' => $key,
             'label' => $label,
             'icon' => $icon,
             'href' => route($route, $params),
             'current' => $current,
+            'route' => $route,
         ];
+
+        if ($badge !== null) {
+            $item['badge'] = $badge;
+        }
+
+        return $item;
     }
 
     /**

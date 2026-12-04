@@ -26,7 +26,7 @@ use Illuminate\Support\Str;
  * $attachmentIds (the sender ticks them on the send confirmation); they are read
  * from storage at delivery time too.
  */
-class InvoiceSharedNotification extends Notification implements ShouldQueue
+class InvoiceSharedNotification extends Notification implements CustomerFacingNotification, ShouldQueue
 {
     use Queueable;
 
@@ -52,6 +52,11 @@ class InvoiceSharedNotification extends Notification implements ShouldQueue
         // Route-notified (a bare address), so there's no notifiable preference:
         // pin the document language here so Laravel renders the whole message in it.
         $this->locale = Locales::forDocument($invoice->contact, $company);
+    }
+
+    public function sendingCompany(): Company
+    {
+        return $this->company;
     }
 
     /**
