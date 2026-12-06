@@ -1,6 +1,6 @@
 @extends('pdf.reports._combined-layout', [
-    'title' => 'Combined Income Statement',
-    'period' => $startDate.' to '.$endDate,
+    'title' => __('Combined Income Statement'),
+    'period' => $startDate.' '.__('to').' '.$endDate,
 ])
 
 @section('content')
@@ -34,7 +34,7 @@
         </tr>
     </thead>
     <tbody>
-        @foreach (['income' => 'Income', 'cogs' => 'Cost of Goods Sold', 'expense' => 'Expenses'] as $key => $label)
+        @foreach (['income' => __('Income'), 'cogs' => __('Cost of Goods Sold'), 'expense' => __('Expenses')] as $key => $label)
             @if (! empty($report[$key]))
                 @php $sectionByCompany = []; @endphp
                 <tr class="section"><td colspan="{{ $totalCols }}">{{ $label }}</td></tr>

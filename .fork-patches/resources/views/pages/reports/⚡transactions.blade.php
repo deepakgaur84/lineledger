@@ -1,6 +1,7 @@
 <?php
 
 use App\Concerns\EmailsReport;
+use App\Concerns\ExportsInDocumentLanguage;
 use App\Concerns\HasColumnToggles;
 use App\Concerns\HasCustomReportHeader;
 use App\Concerns\HasReportDateRange;
@@ -35,6 +36,7 @@ use Livewire\WithPagination;
  */
 new #[Title('Transactions')] class extends Component {
     use EmailsReport;
+    use ExportsInDocumentLanguage;
     use HasColumnToggles;
     use HasCustomReportHeader;
     use HasReportDateRange;

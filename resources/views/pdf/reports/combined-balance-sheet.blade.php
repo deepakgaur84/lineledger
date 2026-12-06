@@ -1,6 +1,6 @@
 @extends('pdf.reports._combined-layout', [
-    'title' => 'Combined Balance Sheet',
-    'period' => 'as of '.$asOf,
+    'title' => __('Combined Balance Sheet'),
+    'period' => __('as of').' '.$asOf,
 ])
 
 @section('content')
@@ -21,8 +21,8 @@
     };
 @endphp
 @foreach ([
-    ['title' => 'Assets', 'key' => 'assets', 'total' => $report['total_assets']],
-    ['title' => 'Liabilities', 'key' => 'liabilities', 'total' => $report['total_liabilities']],
+    ['title' => __('Assets'), 'key' => 'assets', 'total' => $report['total_assets']],
+    ['title' => __('Liabilities'), 'key' => 'liabilities', 'total' => $report['total_liabilities']],
     ['title' => $labels->equityShort(), 'key' => 'equity', 'total' => $report['total_equity']],
 ] as $sec)
     @php $sectionByCompany = []; @endphp
@@ -132,6 +132,6 @@
 </table>
 
 @if ($report['total_assets'] !== $report['total_le'])
-    <div class="footer neg">Out of balance — difference {{ number_format(abs($report['total_assets'] - $report['total_le']) / 100, 2) }}.</div>
+    <div class="footer neg">{{ __('Out of balance — difference') }} {{ number_format(abs($report['total_assets'] - $report['total_le']) / 100, 2) }}.</div>
 @endif
 @endsection

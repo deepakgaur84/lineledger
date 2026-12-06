@@ -1,14 +1,14 @@
 @extends('pdf.reports._combined-layout', [
-    'title' => 'Combined Cash Flow Statement',
-    'period' => $startDate.' to '.$endDate,
+    'title' => __('Combined Cash Flow Statement'),
+    'period' => $startDate.' '.__('to').' '.$endDate,
 ])
 
 @section('content')
 @php
     $activities = [
-        'operating' => 'Operating Activities',
-        'investing' => 'Investing Activities',
-        'financing' => 'Financing Activities',
+        'operating' => __('Operating Activities'),
+        'investing' => __('Investing Activities'),
+        'financing' => __('Financing Activities'),
     ];
     $byCompany = $byCompany ?? false;
     $companies = $companies ?? [];

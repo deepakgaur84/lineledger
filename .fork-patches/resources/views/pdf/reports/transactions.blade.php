@@ -1,5 +1,5 @@
 @extends('pdf.reports._layout', [
-    'title' => $title ?? 'Transactions',
+    'title' => $title ?? __('Transactions'),
     'period' => $period,
     'metaLines' => array_filter([$context ?? null]),
 ])
@@ -75,7 +75,7 @@
     </tbody>
     <tfoot>
         <tr>
-            <td colspan="5" style="text-align:right;">Totals</td>
+            <td colspan="5" style="text-align:right;">{{ __('Totals') }}</td>
             <td class="num">{{ number_format($totalDebit / 100, 2) }}</td>
             <td class="num">{{ number_format($totalCredit / 100, 2) }}</td>
             @if ($hasBalance)
