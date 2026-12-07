@@ -123,7 +123,7 @@
     <table class="totals">
         <tr class="grand">
             <td>{{ __('Amount Paid') }}</td>
-            <td class="num">{{ $currencySymbol }}{{ number_format($payment->amount_cents / 100, 2) }}</td>
+            <td class="num">{{ \App\Support\DocumentNumbers::withSymbol(\App\Support\DocumentNumbers::number($payment->amount_cents / 100, 2), $currencySymbol) }}</td>
         </tr>
     </table>
 

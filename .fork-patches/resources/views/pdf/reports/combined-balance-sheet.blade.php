@@ -132,6 +132,6 @@
 </table>
 
 @if ($report['total_assets'] !== $report['total_le'])
-    <div class="footer neg">{{ __('Out of balance — difference') }} {{ number_format(abs($report['total_assets'] - $report['total_le']) / 100, 2) }}.</div>
+    <div class="footer neg">{{ __('Out of balance — difference') }} {{ \App\Support\DocumentNumbers::number(abs($report['total_assets'] - $report['total_le']) / 100, 2) }}.</div>
 @endif
 @endsection

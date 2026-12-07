@@ -118,7 +118,7 @@
     <table class="totals">
         <tr class="grand">
             <td>{{ __('Amount Received') }}</td>
-            <td class="num">{{ $currencySymbol }}{{ number_format($receipt->amount_cents / 100, 2) }}</td>
+            <td class="num">{{ \App\Support\DocumentNumbers::withSymbol(\App\Support\DocumentNumbers::number($receipt->amount_cents / 100, 2), $currencySymbol) }}</td>
         </tr>
     </table>
 
