@@ -4,6 +4,7 @@ use App\Enums\AccountSubtype;
 use App\Models\Account;
 use App\Models\BankStatementLine;
 use App\Models\Company;
+use App\Models\Expense;
 use App\Models\JournalEntry;
 use App\Models\JournalLine;
 use App\Services\Banking\AccountCurrencyAmounts;
@@ -326,6 +327,61 @@ new #[Title('Bank register')] class extends Component {
     }
 
     /**
+     * Fork: payee name for each page entry that came from an expense, so an
+     * expense row reads "Expense: Corner Cafe" like a feed row names its merchant.
+     *
+     * @return array<int, string> keyed by journal entry id
+     */
+    #[Computed]
+    public function expensePayees(): array
+    {
+        $entries = $this->lines->pluck('journalEntry')->filter()
+            ->filter(fn ($entry) => $entry->source_type === Expense::class && $entry->source_id !== null);
+
+        if ($entries->isEmpty()) {
+            return [];
+        }
+
+        $payees = Expense::query()->withTrashed()
+            ->whereIn('id', $entries->pluck('source_id')->unique()->all())
+            ->pluck('payee_name', 'id');
+
+        $byEntry = [];
+
+        foreach ($entries as $entry) {
+            $name = trim((string) ($payees[$entry->source_id] ?? ''));
+
+            if ($name !== '') {
+                $byEntry[(int) $entry->id] = $name;
+            }
+        }
+
+        return $byEntry;
+    }
+
+    /**
+     * The memo shown in a register row. An expense's bank leg reads "Expense" or
+     * "Expense 12: note"; the payee goes after the label: "Expense: Corner Cafe — note".
+     */
+    public function displayMemo(JournalLine $line): ?string
+    {
+        $memo = $this->lineMemo($line);
+        $payee = $this->expensePayees[(int) $line->journal_entry_id] ?? null;
+
+        if ($payee === null || $this->hidesLine($line) || $memo === null) {
+            return $memo;
+        }
+
+        if (preg_match('/^(Expense(?: \S+)?)(?:: (.*))?$/su', $memo, $m) !== 1) {
+            return $memo;
+        }
+
+        $detail = trim((string) ($m[2] ?? ''));
+
+        return $m[1].': '.$payee.($detail !== '' ? ' — '.$detail : '');
+    }
+
+    /**
      * The account's balance after each line on the current page, always taken
      * in date order over every posted line — so it stays true whatever the
      * sort, page, or Show cleared setting. In the account's own currency.
@@ -560,7 +616,7 @@ new #[Title('Bank register')] class extends Component {
         <table class="w-full text-sm">
             <thead class="bg-muted">
                 <tr>
-                    <th class="px-3 py-2 w-24"><x-sort-header field="cleared" :current-field="$sortField" :current-dir="$sortDir" :label="__('Cleared')" /></th>
+                    <th class="px-3 py-2 w-40 text-left"><x-sort-header field="cleared" :current-field="$sortField" :current-dir="$sortDir" :label="__('Status')" /></th>
                     <th class="px-3 py-2 text-left"><x-sort-header field="date" :current-field="$sortField" :current-dir="$sortDir" :label="__('Date')" /></th>
                     <th class="px-3 py-2 text-left"><x-sort-header field="entry" :current-field="$sortField" :current-dir="$sortDir" :label="__('Entry #')" /></th>
                     <th class="px-3 py-2 text-left"><x-sort-header field="memo" :current-field="$sortField" :current-dir="$sortDir" :label="__('Memo')" /></th>
@@ -574,13 +630,22 @@ new #[Title('Bank register')] class extends Component {
                 @forelse ($this->lines as $line)
                     @php $isVoid = isset($this->voidLineIds[$line->id]); @endphp
                     <tr data-test="register-row" class="@if ($line->cleared_at) bg-green-50 dark:bg-green-900/10 @elseif ($isVoid) text-muted-foreground @endif">
-                        <td class="px-3 py-2 text-center">
+                        <td class="px-3 py-2 whitespace-nowrap" data-test="register-status">
                             @if ($line->cleared_at)
-                                <flux:icon name="check" variant="micro" class="size-4 text-green-600" title="{{ __('Cleared') }}" data-test="register-cleared-mark" />
+                                <span class="inline-flex items-center gap-1 text-green-700 dark:text-green-400">
+                                    <flux:icon name="check" variant="micro" class="size-4 text-green-600" title="{{ __('Cleared') }}" data-test="register-cleared-mark" />
+                                    <span class="text-xs font-medium">{{ __('Reconciled') }}</span>
+                                </span>
                             @elseif ($isVoid)
-                                <flux:icon name="no-symbol" variant="micro" class="size-4 text-muted-foreground" title="{{ __('Voided — this and its reversal cancel out and never reach the bank') }}" data-test="register-void-mark" />
+                                <span class="inline-flex items-center gap-1 text-muted-foreground">
+                                    <flux:icon name="no-symbol" variant="micro" class="size-4 text-muted-foreground" title="{{ __('Voided — this and its reversal cancel out and never reach the bank') }}" data-test="register-void-mark" />
+                                    <span class="text-xs font-medium">{{ __('Void') }}</span>
+                                </span>
                             @else
-                                <span class="inline-block size-4 rounded border border-border" title="{{ __('Not cleared') }}"></span>
+                                <span class="inline-flex items-center gap-1 text-muted-foreground">
+                                    <span class="inline-block size-4 rounded border border-border" title="{{ __('Not cleared') }}"></span>
+                                    <span class="text-xs font-medium">{{ __('Unreconciled') }}</span>
+                                </span>
                             @endif
                         </td>
                         <td class="px-3 py-2 whitespace-nowrap">{{ $line->journalEntry->entry_date->toDateString() }}</td>
@@ -591,7 +656,7 @@ new #[Title('Bank register')] class extends Component {
                                 <a href="{{ route('journal.show', ['company' => $company->slug, 'entry' => $line->journalEntry->id]) }}" wire:navigate class="underline">{{ $line->journalEntry->entry_no }}</a>
                             @endif
                         </td>
-                        <td class="px-3 py-2 text-muted-foreground">{{ $line->memo ?? $line->journalEntry->memo }}</td>
+                        <td class="px-3 py-2 text-muted-foreground" data-test="register-memo">{{ $this->displayMemo($line) }}</td>
                         @php $source = $this->lineSources[$line->id] ?? ['origin' => 'manual', 'matched' => null]; @endphp
                         <td class="px-3 py-2 whitespace-nowrap" data-test="register-source" data-source="{{ $source['origin'] }}">
                             @if ($source['origin'] === 'feed')
