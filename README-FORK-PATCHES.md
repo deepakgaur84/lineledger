@@ -1277,7 +1277,7 @@ Draft expenses could be edited but never discarded. The expense page's **Actions
 
 ## 32. Bank register: expense payee and Reconciled / Unreconciled status
 
-- **Payee in the memo:** an expense's bank row read just "Expense" (or "Expense 12: note"). The register now shows the payee after the label, "Expense: Corner Cafe — note", the way feed rows name their merchant. It is worked out when the page is drawn, so it covers expenses posted before this change too; the stored journal memo is untouched and the entry's own memo (already "Expense — payee") is what search finds.
+- **Payee in the memo:** an expense's bank row read just "Expense" (or "Expense 12: note"). The register now shows the payee after the label, "Expense: Corner Cafe — note", the way feed rows name their merchant The payee is a link to the contact when the expense has one and the viewer may open it (same rule as the expense page), plain text otherwise. It is worked out when the page is drawn, so it covers expenses posted before this change too; the stored journal memo is untouched and the entry's own memo (already "Expense — payee") is what search finds.
 - **Status column:** the first column (renamed from Cleared) now says **Reconciled** (ticked off in a reconciliation), **Unreconciled**, or **Void**, next to the same marks as before. Sorting by it still puts outstanding rows first.
 - **Files:** `resources/views/pages/banking/⚡register.blade.php`; tests in `tests/Feature/Banking/BankRegisterExpenseDisplayTest.php`.
 
