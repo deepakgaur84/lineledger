@@ -12,8 +12,10 @@ use App\Support\Access\CurrentViewer;
 use App\Support\Access\PayrollDetail;
 use App\Support\Access\PermissionSet;
 use App\Support\Banking\LastBankAccount;
+use App\Support\Contacts\ContactLinkResolver;
 use App\Support\Money;
 use App\Support\Preferences\UserPreferences;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
@@ -327,10 +329,11 @@ new #[Title('Bank register')] class extends Component {
     }
 
     /**
-     * Fork: payee name for each page entry that came from an expense, so an
-     * expense row reads "Expense: Corner Cafe" like a feed row names its merchant.
+     * Fork: payee for each page entry that came from an expense, so an expense row
+     * reads "Expense: Corner Cafe" like a feed row names its merchant. The name
+     * links to the contact when there is one and this viewer may open it.
      *
-     * @return array<int, string> keyed by journal entry id
+     * @return array<int, array{name: string, url: ?string}> keyed by journal entry id
      */
     #[Computed]
     public function expensePayees(): array
@@ -342,43 +345,52 @@ new #[Title('Bank register')] class extends Component {
             return [];
         }
 
-        $payees = Expense::query()->withTrashed()
+        $expenses = Expense::query()->withTrashed()
+            ->with('payee')
             ->whereIn('id', $entries->pluck('source_id')->unique()->all())
-            ->pluck('payee_name', 'id');
+            ->get(['id', 'payee_name', 'payee_contact_id'])
+            ->keyBy('id');
 
+        $resolver = app(ContactLinkResolver::class);
         $byEntry = [];
 
         foreach ($entries as $entry) {
-            $name = trim((string) ($payees[$entry->source_id] ?? ''));
+            $expense = $expenses[$entry->source_id] ?? null;
+            $name = trim((string) ($expense?->payee_name ?? ''));
 
-            if ($name !== '') {
-                $byEntry[(int) $entry->id] = $name;
+            if ($expense === null || $name === '') {
+                continue;
             }
+
+            $byEntry[(int) $entry->id] = [
+                'name' => $name,
+                'url' => $expense->payee ? $resolver->urlForViewer($expense->payee, $this->company, Auth::user()) : null,
+            ];
         }
 
         return $byEntry;
     }
 
     /**
-     * The memo shown in a register row. An expense's bank leg reads "Expense" or
-     * "Expense 12: note"; the payee goes after the label: "Expense: Corner Cafe — note".
+     * The memo shown in a register row, as parts so the payee can be a link. An
+     * expense's bank leg reads "Expense" or "Expense 12: note"; the payee goes after
+     * the label: "Expense: Corner Cafe — note".
+     *
+     * @return array{before: string, payee: ?array{name: string, url: ?string}, after: string}
      */
-    public function displayMemo(JournalLine $line): ?string
+    public function memoParts(JournalLine $line): array
     {
         $memo = $this->lineMemo($line);
         $payee = $this->expensePayees[(int) $line->journal_entry_id] ?? null;
 
-        if ($payee === null || $this->hidesLine($line) || $memo === null) {
-            return $memo;
-        }
-
-        if (preg_match('/^(Expense(?: \S+)?)(?:: (.*))?$/su', $memo, $m) !== 1) {
-            return $memo;
+        if ($payee === null || $this->hidesLine($line) || $memo === null
+            || preg_match('/^(Expense(?: \S+)?)(?:: (.*))?$/su', $memo, $m) !== 1) {
+            return ['before' => (string) $memo, 'payee' => null, 'after' => ''];
         }
 
         $detail = trim((string) ($m[2] ?? ''));
 
-        return $m[1].': '.$payee.($detail !== '' ? ' — '.$detail : '');
+        return ['before' => $m[1].': ', 'payee' => $payee, 'after' => $detail !== '' ? ' — '.$detail : ''];
     }
 
     /**
@@ -656,7 +668,8 @@ new #[Title('Bank register')] class extends Component {
                                 <a href="{{ route('journal.show', ['company' => $company->slug, 'entry' => $line->journalEntry->id]) }}" wire:navigate class="underline">{{ $line->journalEntry->entry_no }}</a>
                             @endif
                         </td>
-                        <td class="px-3 py-2 text-muted-foreground" data-test="register-memo">{{ $this->displayMemo($line) }}</td>
+                        @php $memoParts = $this->memoParts($line); @endphp
+                        <td class="px-3 py-2 text-muted-foreground" data-test="register-memo">{{ $memoParts['before'] }}@if ($memoParts['payee'] !== null)@if ($memoParts['payee']['url'] !== null)<a href="{{ $memoParts['payee']['url'] }}" wire:navigate class="underline" data-test="register-payee-link">{{ $memoParts['payee']['name'] }}</a>@else{{ $memoParts['payee']['name'] }}@endif{{ $memoParts['after'] }}@endif</td>
                         @php $source = $this->lineSources[$line->id] ?? ['origin' => 'manual', 'matched' => null]; @endphp
                         <td class="px-3 py-2 whitespace-nowrap" data-test="register-source" data-source="{{ $source['origin'] }}">
                             @if ($source['origin'] === 'feed')
