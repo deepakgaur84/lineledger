@@ -1275,6 +1275,12 @@ A phone-friendly page for logging one receipt at a time, installable to the home
 
 Draft expenses could be edited but never discarded. The expense page's **Actions** menu now has **Delete draft** (with a confirmation) for drafts only, matching sales receipts and reimbursements. Posted expenses are still voided, never deleted. Files: `resources/views/pages/expenses/⚡show.blade.php`; tests in `tests/Feature/Expenses/DeleteDraftExpenseTest.php`. It is edit-lock guarded like the other changing actions, so the upstream guard-list test `tests/Feature/EditLocks/Rollout/PurchasingAEditLockTest.php` carries a one-line fork change (`deleteDraft` added to the expense show page's expected list).
 
+## 32. Bank register: expense payee and Reconciled / Unreconciled status
+
+- **Payee in the memo:** an expense's bank row read just "Expense" (or "Expense 12: note"). The register now shows the payee after the label, "Expense: Corner Cafe — note", the way feed rows name their merchant. It is worked out when the page is drawn, so it covers expenses posted before this change too; the stored journal memo is untouched and the entry's own memo (already "Expense — payee") is what search finds.
+- **Status column:** the first column (renamed from Cleared) now says **Reconciled** (ticked off in a reconciliation), **Unreconciled**, or **Void**, next to the same marks as before. Sorting by it still puts outstanding rows first.
+- **Files:** `resources/views/pages/banking/⚡register.blade.php`; tests in `tests/Feature/Banking/BankRegisterExpenseDisplayTest.php`.
+
 ## Fixes
 
 Bugs in **upstream's own code** that this fork fixed. Fixes to the fork's own features are not listed here (they are part of the feature's section).
