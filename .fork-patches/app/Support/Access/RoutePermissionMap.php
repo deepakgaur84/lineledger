@@ -194,6 +194,9 @@ final class RoutePermissionMap
         'deadlines.suggestions' => PermissionAction::Create,
         // Fork: phone expense capture creates expenses.
         'expenses.capture' => PermissionAction::Create,
+        // Fork: invoice-design previews just show a PDF of the saved or draft style.
+        'lists.form-styles.preview' => PermissionAction::View,
+        'lists.form-styles.preview-draft' => PermissionAction::View,
         'settings.stripe.connect' => PermissionAction::Modify,
         'settings.stripe.disconnect' => PermissionAction::Modify,
         'settings.backup.download' => PermissionAction::View,

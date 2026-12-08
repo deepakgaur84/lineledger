@@ -170,13 +170,9 @@ trait HasCompanies
     }
 
     /**
-     * Fork: the opening-balances workspace is open to owners and admins.
+     * This user's membership in the company, or null. Looked up once per
+     * request (see PermissionResolver).
      */
-    public function canManageOpeningBalances(Company $company): bool
-    {
-        return $this->companyRole($company)?->isAtLeast(CompanyRole::Admin) === true;
-    }
-
     public function companyMembership(Company $company): ?Membership
     {
         return app(PermissionResolver::class)->membership($this, $company);

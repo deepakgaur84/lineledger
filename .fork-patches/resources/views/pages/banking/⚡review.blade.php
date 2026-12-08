@@ -8,6 +8,7 @@ use App\Actions\Banking\RecordStatementLine;
 use App\Actions\Banking\SplitStatementLine;
 use App\Actions\Contacts\SaveContact;
 use App\Enums\AccountSubtype;
+use App\Enums\Activity;
 use App\Enums\BillType;
 use App\Enums\PermissionAction;
 use App\Enums\StatementLineMatchStatus;
@@ -136,6 +137,7 @@ new #[Title('For Review')] class extends Component {
      * One click: use the feed's merchant name as the payee — an existing vendor
      * of that name, else a new one.
      */
+    #[Requires(Activity::Vendors, PermissionAction::Create)]
     public function addMerchantVendor(int $lineId): void
     {
         $line = $this->lineForReview($lineId);
@@ -999,11 +1001,13 @@ new #[Title('For Review')] class extends Component {
     #[Locked]
     public ?string $transferError = null;
 
+    #[Requires(Activity::Transfers, PermissionAction::Create)]
     public function recordSelectedTransfers(PairStatementTransfer $action): void
     {
         $this->startTransferQueue($this->selectedTransfers, $action);
     }
 
+    #[Requires(Activity::Transfers, PermissionAction::Create)]
     public function recordAllTransfers(PairStatementTransfer $action): void
     {
         $this->startTransferQueue($this->transferCandidates
@@ -1044,6 +1048,7 @@ new #[Title('For Review')] class extends Component {
      * Record the next batch of queued transfers; asks the page for another batch
      * while any are left, and reports the totals when the queue is empty.
      */
+    #[Requires(Activity::Transfers, PermissionAction::Create)]
     public function processTransferQueue(PairStatementTransfer $action): void
     {
         if ($this->transferQueue === []) {

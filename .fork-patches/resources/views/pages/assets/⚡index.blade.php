@@ -1,6 +1,9 @@
 <?php
 
+use App\Enums\Activity;
 use App\Enums\AssetStatus;
+use App\Enums\PermissionAction;
+use App\Livewire\Attributes\Requires;
 use App\Models\Asset;
 use App\Models\AssetCategory;
 use App\Models\Company;
@@ -49,6 +52,7 @@ new #[Title('Fixed assets')] class extends Component {
      * Company-wide: post each month's generated depreciation entry straight away
      * instead of leaving it as a draft. Stored in the company's settings JSON.
      */
+    #[Requires(Activity::Assets, PermissionAction::Modify)]
     public function updatedAutoPostDepreciation(bool $value): void
     {
         $settings = $this->company->settings ?? [];

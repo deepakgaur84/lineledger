@@ -78,6 +78,9 @@ require __DIR__.'/docs.php';
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('companies', 'pages::companies.picker')->name('companies.picker');
 
+    // Fork: phone expense capture — pick an organization that has expenses on.
+    Route::livewire('capture', 'pages::capture.picker')->name('capture');
+
     Route::livewire('welcome', 'pages::welcome.setup-wizard')->name('welcome.create-company');
 
     Route::livewire('companies/new', 'pages::welcome.setup-wizard')->name('companies.setup');
@@ -89,9 +92,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('invitations', 'pages::companies.pending-invitations')->name('invitations.index');
 
     Route::livewire('invitations/{invitation}/accept', 'pages::companies.accept-invitation')->name('invitations.accept');
-
-    // Fork: phone expense capture — pick an organization that has expenses on.
-    Route::livewire('capture', 'pages::capture.picker')->name('capture');
 });
 
 Route::middleware(['auth'])->group(function () {
@@ -261,7 +261,8 @@ Route::prefix('{company}')
         Route::livewire('expenses/create', 'pages::expenses.form')->name('expenses.create');
         // Fork: phone-friendly single-receipt capture (before {expense} so it isn't captured as an id).
         Route::livewire('expenses/capture', 'pages::expenses.capture')->name('expenses.capture');
-        Route::livewire('expenses/{expense}', 'pages::expenses.show')->name('expenses.show');
+        Route::livewire('expenses/{expense}', 'pages::expenses.show')->name('expenses.show')
+            ->missing(DeletedRecordRedirect::for(DeletableDocumentType::Expense));
         Route::livewire('expenses/{expense}/edit', 'pages::expenses.form')->name('expenses.edit');
 
         // Purchase orders
@@ -374,13 +375,13 @@ Route::prefix('{company}')
         // Reports
         Route::livewire('reports', 'pages::reports.index')->name('reports.index');
         Route::livewire('reports/trial-balance', 'pages::reports.trial-balance')->name('reports.trial-balance');
-        Route::livewire('reports/fixed-asset-reconciliation', 'pages::reports.fixed-asset-reconciliation')->name('reports.fixed-asset-reconciliation');
-        Route::livewire('reports/depreciation-schedule', 'pages::reports.depreciation-schedule')->name('reports.depreciation-schedule');
         Route::livewire('reports/gifi', 'pages::reports.gifi')->name('reports.gifi');
         Route::livewire('reports/t5013', 'pages::reports.t5013')->name('reports.t5013');
         Route::livewire('reports/t2125', 'pages::reports.t2125')->name('reports.t2125');
         Route::livewire('reports/t3010', 'pages::reports.t3010')->name('reports.t3010');
         Route::livewire('reports/general-ledger', 'pages::reports.general-ledger')->name('reports.general-ledger');
+        Route::livewire('reports/fixed-asset-reconciliation', 'pages::reports.fixed-asset-reconciliation')->name('reports.fixed-asset-reconciliation');
+        Route::livewire('reports/depreciation-schedule', 'pages::reports.depreciation-schedule')->name('reports.depreciation-schedule');
         Route::livewire('reports/balance-sheet', 'pages::reports.balance-sheet')->name('reports.balance-sheet');
         Route::livewire('reports/balance-sheet/sections', 'pages::reports.balance-sheet-sections')->name('reports.balance-sheet.sections');
         Route::livewire('reports/income-statement', 'pages::reports.income-statement')->name('reports.income-statement');
@@ -526,28 +527,22 @@ Route::prefix('{company}')
         // wizard above. See app/Services/BulkImport/.
         Route::livewire('bulk-import', 'pages::tools.bulk-import')->name('tools.bulk-import');
 
-        // Opening balances workspace (owners and admins; fork): the continuously-editable
-        // post-setup home for the draft trial balance and its sub-ledger detail.
+        // Opening balances workspace: the continuously-editable post-setup home
+        // for the draft trial balance and its sub-ledger detail. A reserved
+        // activity: the Owner, or a role built to carry it.
         Route::livewire('opening-balances', 'pages::opening-balances.index')
-            ->middleware(EnsureCompanyMembership::class.':admin')
             ->name('opening-balances.index');
         Route::livewire('opening-balances/trial-balance', 'pages::opening-balances.trial-balance')
-            ->middleware(EnsureCompanyMembership::class.':admin')
             ->name('opening-balances.trial-balance');
         Route::livewire('opening-balances/receivables', 'pages::opening-balances.receivables')
-            ->middleware(EnsureCompanyMembership::class.':admin')
             ->name('opening-balances.receivables');
         Route::livewire('opening-balances/payables', 'pages::opening-balances.payables')
-            ->middleware(EnsureCompanyMembership::class.':admin')
             ->name('opening-balances.payables');
         Route::livewire('opening-balances/cheques', 'pages::opening-balances.cheques')
-            ->middleware(EnsureCompanyMembership::class.':admin')
             ->name('opening-balances.cheques');
         Route::livewire('opening-balances/deposits', 'pages::opening-balances.deposits')
-            ->middleware(EnsureCompanyMembership::class.':admin')
             ->name('opening-balances.deposits');
         Route::get('opening-balances/templates/{step}', OpeningBalanceTemplateController::class)
-            ->middleware(EnsureCompanyMembership::class.':admin')
             ->where('step', '[a-z_]+')
             ->name('opening-balances.template');
 

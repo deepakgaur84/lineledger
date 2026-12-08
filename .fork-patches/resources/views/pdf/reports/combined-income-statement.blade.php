@@ -13,10 +13,10 @@
     $byCompanyCells = function (array $byCompanyTotals, int $combined) use ($companies) {
         $cells = '';
         foreach ($companies as $company) {
-            $cells .= '<td class="num">'.number_format(($byCompanyTotals[$company['id']] ?? 0) / 100, 2).'</td>';
+            $cells .= '<td class="num">'.\App\Support\DocumentNumbers::number(($byCompanyTotals[$company['id']] ?? 0) / 100, 2).'</td>';
         }
 
-        return $cells.'<td class="num">'.number_format($combined / 100, 2).'</td>';
+        return $cells.'<td class="num">'.\App\Support\DocumentNumbers::number($combined / 100, 2).'</td>';
     };
 
     $incomeByCompany = [];
@@ -26,11 +26,11 @@
 <table class="data">
     <thead>
         <tr>
-            <th>Line</th>
+            <th>{{ __('Line') }}</th>
             @foreach ($companies as $company)
                 <th class="num">{{ $company['name'] }}</th>
             @endforeach
-            <th class="num">{{ $byCompany ? 'Combined' : 'Amount' }}</th>
+            <th class="num">{{ $byCompany ? __('Combined') : __('Amount') }}</th>
         </tr>
     </thead>
     <tbody>
@@ -52,20 +52,20 @@
                                     $blockByCompany[$company['id']] = ($blockByCompany[$company['id']] ?? 0) + $amount;
                                     $sectionByCompany[$company['id']] = ($sectionByCompany[$company['id']] ?? 0) + $amount;
                                 @endphp
-                                <td class="num">{{ number_format($amount / 100, 2) }}</td>
+                                <td class="num">{{ \App\Support\DocumentNumbers::number($amount / 100, 2) }}</td>
                             @endforeach
-                            <td class="num">{{ number_format($line['current'] / 100, 2) }}</td>
+                            <td class="num">{{ \App\Support\DocumentNumbers::number($line['current'] / 100, 2) }}</td>
                         </tr>
                     @endforeach
                     @if ($block['type'] === 'section')
                         <tr class="subtotal">
-                            <td style="text-align:right;">Total {{ $block['name'] }}</td>
+                            <td style="text-align:right;">{{ __('Total') }} {{ $block['name'] }}</td>
                             {!! $byCompanyCells($blockByCompany, $block['subtotal']) !!}
                         </tr>
                     @endif
                 @endforeach
                 <tr class="subtotal">
-                    <td style="text-align:right;">Total {{ $label }}</td>
+                    <td style="text-align:right;">{{ __('Total') }} {{ $label }}</td>
                     {!! $byCompanyCells($sectionByCompany, $report['total_'.$key]) !!}
                 </tr>
                 @php

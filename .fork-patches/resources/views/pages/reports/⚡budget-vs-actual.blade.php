@@ -312,6 +312,12 @@ new #[Title('Budget vs. Actual')] class extends Component {
                 <flux:select.option :value="$id">{{ $label }}</flux:select.option>
             @endforeach
         </flux:select>
+
+        @if ($this->report['has_budget'])
+            @callable($this, 'exportCsv')
+            <flux:button icon="arrow-down-tray" variant="ghost" wire:click="exportCsv">{{ __('CSV') }}</flux:button>
+            @endcallable
+        @endif
     </x-reports.control-bar>
 
     @if (! $this->report['has_budget'])

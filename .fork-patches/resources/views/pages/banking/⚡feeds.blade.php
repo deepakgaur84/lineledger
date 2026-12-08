@@ -1,7 +1,9 @@
 <?php
 
 use App\Enums\AccountSubtype;
+use App\Enums\PermissionAction;
 use App\Jobs\SyncBankFeedAccount;
+use App\Livewire\Attributes\Requires;
 use App\Models\Account;
 use App\Models\BankFeedAccount;
 use App\Models\BankFeedConnection;
@@ -177,6 +179,7 @@ new #[Title('Bank feeds')] class extends Component {
         $this->fillFromAccounts();
     }
 
+    #[Requires(null, PermissionAction::Modify)]
     public function saveTokens(): void
     {
         $this->validate([
@@ -195,6 +198,7 @@ new #[Title('Bank feeds')] class extends Component {
         $this->loadAccounts($connection);
     }
 
+    #[Requires(null, PermissionAction::Modify)]
     public function saveActual(): void
     {
         $provider = BankFeedProviders::get(ActualBudgetProvider::KEY);
@@ -233,6 +237,7 @@ new #[Title('Bank feeds')] class extends Component {
         $this->loadAccounts($connection);
     }
 
+    #[Requires(null, PermissionAction::Modify)]
     public function reloadAccounts(string $provider = AkahuProvider::KEY): void
     {
         $connection = $provider === ActualBudgetProvider::KEY ? $this->actualConnection : $this->connection;
@@ -277,6 +282,7 @@ new #[Title('Bank feeds')] class extends Component {
         Flux::toast(variant: 'success', text: __('Loaded :count accounts from :provider.', ['count' => count($items), 'provider' => $provider->label()]));
     }
 
+    #[Requires(null, PermissionAction::Modify)]
     public function saveLink(int $feedAccountId): void
     {
         $feedAccount = BankFeedAccount::query()->where('company_id', $this->company->id)->findOrFail($feedAccountId);
@@ -345,6 +351,7 @@ new #[Title('Bank feeds')] class extends Component {
         Flux::toast(text: __('Sync started. You can leave this page — it keeps running.'));
     }
 
+    #[Requires(null, PermissionAction::Modify)]
     public function disconnect(string $provider = AkahuProvider::KEY): void
     {
         $connection = $provider === ActualBudgetProvider::KEY ? $this->actualConnection : $this->connection;
