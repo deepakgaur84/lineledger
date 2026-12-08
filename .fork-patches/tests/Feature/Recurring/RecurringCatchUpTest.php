@@ -133,7 +133,7 @@ it('creates the next journal occurrence early when none is due yet', function ()
 it('catches up from the recurring invoice schedule page and stays on it', function () {
     $schedule = catchUpInvoiceSchedule('2026-01-24');
 
-    Livewire::test('pages::recurring.show', ['company' => $this->company, 'recurring' => $schedule])
+    Livewire::actingAs(actAsCompanyOwner($this->company))->test('pages::recurring.show', ['company' => $this->company, 'recurring' => $schedule])
         ->call('generateNow')
         ->assertNoRedirect();
 
@@ -143,7 +143,7 @@ it('catches up from the recurring invoice schedule page and stays on it', functi
 it('catches up from the recurring journal schedule page and stays on it', function () {
     $schedule = catchUpJournalSchedule('2026-01-24');
 
-    Livewire::test('pages::recurring-journal.show', ['company' => $this->company, 'recurring' => $schedule])
+    Livewire::actingAs(actAsCompanyOwner($this->company))->test('pages::recurring-journal.show', ['company' => $this->company, 'recurring' => $schedule])
         ->call('generateNow')
         ->assertNoRedirect();
 

@@ -128,7 +128,7 @@ it('does not push a bank default onto balance-sheet lines', function () {
 });
 
 it('sets the defaults from the chart of accounts form', function () {
-    Livewire::test('pages::accounts.index', ['company' => $this->company])
+    Livewire::actingAs(actAsCompanyOwner($this->company))->test('pages::accounts.index', ['company' => $this->company])
         ->call('openEdit', $this->bank->id)
         ->set('form_default_class_id', $this->class->id)
         ->set('form_default_location_id', $this->location->id)

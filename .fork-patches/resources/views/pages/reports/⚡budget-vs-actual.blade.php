@@ -1,7 +1,7 @@
 <?php
 
-use App\Livewire\Attributes\Requires;
 use App\Enums\PermissionAction;
+use App\Livewire\Attributes\Requires;
 use App\Concerns\HasCustomReportHeader;
 use App\Concerns\HasReportDateRange;
 use App\Concerns\EmailsReport;
@@ -225,6 +225,7 @@ new #[Title('Budget vs. Actual')] class extends Component {
         ];
     }
 
+    #[Requires(null, PermissionAction::Print)]
     public function exportPdf()
     {
         $report = $this->report;
@@ -266,6 +267,7 @@ new #[Title('Budget vs. Actual')] class extends Component {
         ], 'budget-vs-actual-'.$this->startDate.'-to-'.$this->endDate.'.pdf');
     }
 
+    #[Requires(null, PermissionAction::Print)]
     public function exportCsv(): \Symfony\Component\HttpFoundation\StreamedResponse
     {
         $rows = [];

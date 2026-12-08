@@ -55,6 +55,8 @@ new #[Title('Fixed assets')] class extends Component {
     #[Requires(Activity::Assets, PermissionAction::Modify)]
     public function updatedAutoPostDepreciation(bool $value): void
     {
+        abort_unless(auth()->user()?->permissions($this->company)->allows(Activity::Assets, PermissionAction::Modify) ?? false, 403);
+
         $settings = $this->company->settings ?? [];
         $settings['assets'] = array_merge($settings['assets'] ?? [], ['auto_post_depreciation' => $value]);
 
