@@ -4,6 +4,7 @@ namespace App\Support\Reporting;
 
 use App\Enums\CustomerStatementType;
 use App\Support\DateDisplay;
+use App\Support\DocumentNumbers;
 
 /**
  * The columns a customer-facing statement can show, per statement type. The
@@ -234,7 +235,8 @@ final class StatementColumns
 
     /**
      * One formatted cell of a statement row — the single formatter the preview
-     * and the PDF share. Dates print in the user's chosen display format (Settings → Appearance), money as a plain 2-decimal amount.
+     * and the PDF share. Dates print in the given short format (n/j/Y unless the
+     * company's jurisdiction writes day first), money as a plain 2-decimal amount.
      *
      * @param  array<string, mixed>  $row
      */

@@ -168,6 +168,8 @@ final class RoutePermissionMap
         'settings.backup' => Activity::Backup,
         'settings.stripe' => Activity::CompanySettings,
         'migration' => Activity::DataImport,
+        // Fork: the standalone Bulk Import tool sits beside the QuickBooks migration.
+        'tools' => Activity::DataImport,
         'settings.users-and-roles' => [Activity::Users, Activity::Invitations, Activity::Roles],
         'settings.roles' => Activity::Roles,
         'reports.role-permissions' => Activity::Roles,
@@ -190,6 +192,8 @@ final class RoutePermissionMap
     private const array ACTIONS = [
         'bill-payments.batch' => PermissionAction::Create,
         'deadlines.suggestions' => PermissionAction::Create,
+        // Fork: phone expense capture creates expenses.
+        'expenses.capture' => PermissionAction::Create,
         'settings.stripe.connect' => PermissionAction::Modify,
         'settings.stripe.disconnect' => PermissionAction::Modify,
         'settings.backup.download' => PermissionAction::View,

@@ -182,9 +182,9 @@ class SidebarNavCatalog
             if ($featuresFixedAssets) {
                 $items[] = self::item('accounting.fixed_assets', __('Fixed assets'), 'cube', 'assets.index', ['assets.*']);
             }
-            // Owners and admins (fork), matching the route's :admin middleware —
+            // A reserved activity (the Owner, or a role built to carry it) —
             // showing it to anyone else would link straight to a 403.
-            if ($user->canManageOpeningBalances($company)) {
+            if ($user->permissions($company)->canView(Activity::OpeningBalances)) {
                 $items[] = self::item('accounting.opening_balances', __('Opening balances'), 'scale', 'opening-balances.index', ['opening-balances.*']);
             }
             $groups[] = self::group('accounting', __('Accounting'), $items);
@@ -220,7 +220,42 @@ class SidebarNavCatalog
             ]);
         }
 
-        return array_values(array_filter($groups, fn (array $group): bool => $group['items'] !== []));
+        return array_values(array_filter(
+            array_map(fn (array $group): array => self::withReachableItems($group, $company, $user), $groups),
+            fn (array $group): bool => $group['items'] !== [],
+        ));
+    }
+
+    /**
+     * Drop the links the user can't open — a role may reach an area but not
+     * every page in it (Sales sees invoices, not credit memos) — and any
+     * divider left with no links under it.
+     *
+     * @param  NavGroup  $group
+     * @return NavGroup
+     */
+    private static function withReachableItems(array $group, Company $company, User $user): array
+    {
+        $items = array_values(array_filter(
+            $group['items'],
+            fn (array $item): bool => ($item['section'] ?? false) || ! isset($item['route']) || RouteGate::reaches($item['route'], $company, $user),
+        ));
+
+        $kept = [];
+
+        foreach ($items as $index => $item) {
+            $next = $items[$index + 1] ?? null;
+
+            if (($item['section'] ?? false) && ($next === null || ($next['section'] ?? false))) {
+                continue;
+            }
+
+            $kept[] = $item;
+        }
+
+        $group['items'] = $kept;
+
+        return $group;
     }
 
     /**

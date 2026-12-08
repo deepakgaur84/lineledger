@@ -24,6 +24,7 @@ final class DeadlineSuggester
             Country::Canada => CanadaCatalog::for($company, $choices, $today),
             Country::UnitedKingdom => UnitedKingdomCatalog::for($company, $choices, $today),
             Country::UnitedStates => UnitedStatesCatalog::for($company, $choices, $today),
+            Country::Global => [], // Fork: no statutory deadline catalogue for Global
         };
     }
 

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Concerns\HasCompanies;
 use App\Enums\CalculatorMode;
 use App\Enums\DateFormat;
+use App\Services\Security\AccessRevoker;
 use App\Support\Locales;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;

@@ -2,6 +2,7 @@
 
 namespace App\Notifications\Sales;
 
+use App\Contracts\CustomerFacingNotification;
 use App\Models\Attachment;
 use App\Models\Company;
 use App\Models\Invoice;
@@ -23,9 +24,9 @@ use Illuminate\Support\Str;
  * so customer replies reach them. The message body is editable per send. The PDF
  * is rendered at delivery time so the queued job stays small.
  *
- * Files attached to the invoice are only included when their ids are passed in
- * $attachmentIds (the sender ticks them on the send confirmation); they are read
- * from storage at delivery time too.
+ * Fork: files attached to the invoice are only included when their ids are passed
+ * in $attachmentIds (the sender ticks them on the send confirmation); they are
+ * read from storage at delivery time too.
  */
 class InvoiceSharedNotification extends Notification implements CustomerFacingNotification, ShouldQueue
 {

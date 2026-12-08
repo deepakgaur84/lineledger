@@ -33,7 +33,7 @@ enum PaperSize: string
     {
         return match ($country) {
             Country::Canada, Country::UnitedStates => self::Letter,
-            Country::UnitedKingdom => self::A4,
+            Country::UnitedKingdom, Country::Global => self::A4, // Fork: Global (e.g. NZ) uses A4
         };
     }
 

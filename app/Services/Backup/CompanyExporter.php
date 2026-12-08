@@ -101,7 +101,9 @@ final class CompanyExporter
                 'app_version' => (string) config('version.app'),
                 'schema_version' => (int) config('version.schema'),
                 'error_message' => null,
-                'expires_at' => CarbonImmutable::now()->addDays(7),
+                // Fork: null, not addDays(7) — self-hosted owners keep backups until
+                // they delete them; PruneExpiredBackupsCommand skips null expires_at.
+                'expires_at' => null,
             ])->save();
 
             return $backup->fresh() ?? $backup;
@@ -202,33 +204,11 @@ final class CompanyExporter
                 throw new RuntimeException("Unable to read back the backup archive at {$zipAbsolutePath}.");
             }
 
-            $backup->forceFill([
-                'status' => CompanyBackupStatus::Ready,
-                'disk' => $backupDisk,
-                'file_path' => $zipRelativePath,
-                'file_size_bytes' => $bytes !== false ? (int) $bytes : null,
-                'sha256' => $sha256 !== false ? $sha256 : null,
-                'row_counts' => $rowCounts,
-                'app_version' => (string) config('version.app'),
-                'schema_version' => (int) config('version.schema'),
-                'error_message' => null,
-                // Deliberately null, not addDays(7): this fork disables the
-                // upstream 7-day auto-expiry for self-hosted use, where the
-                // owner wants backups retained until they delete them
-                // manually. PruneExpiredBackupsCommand explicitly requires
-                // expires_at to be non-null before it'll touch a Ready
-                // backup, so this alone fully and safely opts a backup out.
-                'expires_at' => null,
-            ])->save();
-
-            return $backup->fresh() ?? $backup;
-        } catch (Throwable $e) {
-            $backup->forceFill([
-                'status' => CompanyBackupStatus::Failed,
-                'error_message' => Str::limit($e->getMessage(), 65000),
-            ])->save();
-
-            throw $e;
+            return [
+                'sha256' => $sha256,
+                'bytes' => (int) $bytes,
+                'row_counts' => array_map(static fn (array $info): int => (int) $info['rows'], $tablesIndex),
+            ];
         } finally {
             $this->removeDirectory($workDir);
 
