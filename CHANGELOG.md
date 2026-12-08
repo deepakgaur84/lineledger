@@ -7,6 +7,197 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **An organization can turn AI off.** The organization edit page has an **Allow AI
+  features** switch, on by default so nothing changes until someone turns it off.
+  While it is off, LineLedger sends nothing from that organization to an AI service
+  (no AI-written daily insight, receipt reading, category suggestions or AI help
+  with bank statements), whatever each feature's own switch says, and both MCP
+  servers answer it with 403, by API key and by OAuth. The other AI switches are
+  greyed out with a note, including **Read receipts automatically** under Settings →
+  Inbox email; their settings, the organization's API keys and its authorized
+  applications are kept and work again once the switch is back on. The REST API is
+  not affected. Each change is recorded as `ai_features_setting_changed` on the
+  Security tab of the Audit Logs report. No migration: the setting lives in the
+  organization's existing settings.
+- **Delete a draft tax return.** A draft sales tax return could only be edited or
+  filed, so one started by mistake stayed on the list for good. Its Actions menu now
+  has **Delete**, with the same dialog and the role's same Delete permission as any
+  other draft: the return and its adjustments are removed, the audit log and the
+  Voided/Deleted Transactions report keep a record of it, its number is not handed out
+  again, and an old link to it opens that record. A filed return is a legal filing and
+  is still voided, never deleted, and a voided return stays on file. Through the API,
+  `DELETE /tax-returns/{id}` now deletes a draft the same way. It used to only hide the
+  row (a soft delete), which kept it in the database and off that report; it still
+  answers `204`, and `409` for a filed or voided return. Drafts the API hid in earlier
+  releases are finished by `app:upgrade`'s existing `deletions:purge-soft-deleted`
+  step, each leaving a "Draft (earlier release)" record. No migration.
+- **Void a draft official donation receipt.** A draft receipt made by mistake had no
+  way out: it could not be deleted, and only an issued receipt could be voided. A
+  draft's page now has **Void**, which asks for a reason as voiding an issued receipt
+  does. The draft was never issued and posted nothing, so nothing is reversed; the
+  serial number it took when it was saved stays on file as void and is never used
+  again. A receipt voided this way does not hold back the donation it was made from:
+  the donation can still be deleted, and the void receipt stays on file without it.
+  Issued receipts void and reissue as before.
+- **A payment takes the exchange rate your bank used.** Receive payment and Pay bills
+  show an **Exchange rate** box when the customer or vendor is in a foreign currency.
+  It starts as the rate on file for the payment date and says where that rate came
+  from, fetched automatically or entered by hand in Settings. Type your bank's rate
+  over it and the payment converts at that rate: the bank side posts at it, the
+  invoice or bill is cleared at the rate it was booked at, and the difference posts
+  to Exchange Gain or Loss. The rate is saved on that payment only and never adds or
+  changes a rate under Settings → Currencies. A filled-in rate follows the date; a
+  typed one stays. Editing a posted payment shows its saved rate, with **Use the rate
+  on file** beside it, and saving a new rate reposts the payment in place. Until now
+  a payment took the rate on file once, the first time it posted, with nowhere to see
+  or change it, so a manual rate entered afterward to match the bank changed nothing.
+  Payments made from Pay multiple suppliers still take the rate on file; edit one
+  afterward to give it your bank's rate. No migration.
+- **Payments show their rate and their exchange gain or loss.** A foreign-currency
+  payment's page lists its exchange rate, its home value and the exchange gain or
+  loss it posted. On a foreign invoice each row under Payments reads "Paid at 1.35"
+  with that payment's gain or loss on the invoice, beside the invoice's own rate in
+  the Home equivalent row, and a foreign bill's Payments applied table says the same
+  under a line giving the rate the bill was booked at. Home-currency documents look
+  as they did.
+- **The API takes and reports a payment's rate.** Creating or updating a receipt or
+  a bill payment accepts an optional `fx_rate` (home units per 1 foreign unit, above
+  zero, at most 8 decimal places; send a string). Left out on create, the payment
+  takes the rate on file when it first posts, as before. Left out on update, the
+  saved rate is kept even when the date changes; sent, it replaces the rate and a
+  posted payment is reposted. On a home-currency payment `fx_rate` is a 422. Both
+  resources now report `currency_code`, `fx_rate` and `home_amount_cents`, all
+  `null` in the home currency.
+- **Remove a manual exchange rate.** Each of your own Manual rows in the rates table
+  on Settings → Currencies has a **Remove** button, for anyone who can change
+  settings. Fetched rates are shared by every organization on the server and have
+  none. Your manual rates now stay in that table however old they are, because an
+  old one keeps applying until a newer one is entered. Under the form, a note says
+  when a manual rate applies: from its date until you enter a newer one, and only to
+  transactions entered after you save it.
+- **Invoices, bills and other documents take their own exchange rate too.** Invoices,
+  bills, credit memos, vendor credits, sales receipts, cheques, expenses and deposits
+  in a foreign currency have the same **Exchange rate** box as the payments, below
+  their lines, filled in with the rate on file for the document date. Type another
+  rate and the document posts at it; the rate is saved on that document only. A
+  filled-in rate follows the date, so moving an invoice to another date now brings
+  that date's rate with it. Before, a posted invoice kept the rate of the day it was
+  first posted whatever date it was moved to, and nothing on the form showed it. A
+  typed rate stays, with **Use the rate on file** beside it. On a posted document or
+  payment, a saved rate that is the rate on file for its date follows a new date the
+  same way; any other saved rate stays until someone changes it. The box is read-only,
+  with the reason, while posted payments are applied to an invoice or bill (they clear
+  it at its rate) or while a deposit holds a sales receipt or customer payment. Credit
+  memos, vendor credits, sales receipts, cheques, expenses and deposits now show their
+  exchange rate and home value on their page. Through the API, invoices, bills, credit
+  memos, cheques and deposits take an optional `fx_rate` with the same rules as
+  payments and report `currency_code`, `fx_rate` and their home value. A cheque,
+  expense or deposit moved to a bank account in another currency drops the old
+  account's rate. No migration.
+- **UK VAT Flat Rate Scheme** (#323). A UK organization on HMRC's Flat Rate Scheme
+  can turn it on for its VAT agency under Settings → Lists → Tax codes, with its own
+  flat rate from each date (16.5% is filled in to start with, and a second row covers
+  the first-year reduction or any later change) and the day it left the scheme. The
+  VAT Return report and tax returns then follow HMRC's VAT Notice 733: Box 1 is the
+  flat rate VAT on turnover including VAT, Box 6 is that turnover, and purchases reach
+  Boxes 4 and 7 only when they are accounted for outside the scheme. On an invoice for
+  £10,000 plus £2,000 VAT, a 16.5% flat rate makes the VAT owed £1,980, not £2,000. A
+  period that holds a rate change, or the day the business joined or left, is worked
+  out in parts.
+  - On a tax return each line has an **Outside the scheme** checkbox, for a single
+    purchase of capital goods of £2,000 or more including VAT (its VAT is reclaimed)
+    and for the sale of those goods (its VAT is due in full). VAT keyed to the VAT
+    account in a manual journal entry is always due in full. Voiding a transaction
+    that an earlier, filed return accounted for outside the scheme is outside it too,
+    so the VAT reclaimed is repaid and the VAT paid in full comes back in full; tick a
+    vendor credit or credit memo yourself when the bill or invoice it corrects was
+    outside the scheme.
+  - Filing posts the scheme's effect in the same journal entry as the return's
+    adjustments, dated the last day of the period: the flat rate VAT less the VAT
+    charged goes to a **Flat Rate Scheme VAT Adjustment** income account and the
+    input VAT not reclaimed to an **Irrecoverable VAT** expense account, both created
+    for you. VAT Payable then ends the period at the return's net owing. The
+    calculation is frozen on the return with the nine boxes, and voiding the return
+    reverses the entry.
+  - The API sets the scheme up on a tax agency (`flat_rate_scheme` and the two
+    account ids), takes `outside_scheme_journal_line_ids` on a tax return, and returns
+    `vat_boxes`, `flat_rate` and each line's `flat_rate_treatment` on a filed one. The
+    MCP company profile, tax codes listing and sales tax tool, and the "Sales tax to
+    set aside" insight, follow the scheme too. The Sales Tax report still shows the
+    VAT in the ledger, with a note pointing to the VAT Return.
+
+  An agency that is not on the scheme is unchanged, apart from the two tax return
+  fixes listed under Fixed. Eligibility, the limited cost business test, the
+  cash-based and retailer's turnover methods and Making Tax Digital submission are
+  not covered, and a void dated across a change of rate or the day the business
+  joined or left is corrected with an adjustment; see United Kingdom & VAT in the
+  in-app docs. Migrations:
+  `add_flat_rate_scheme_to_tax_agencies_table` adds a nullable
+  `tax_agencies.flat_rate_scheme` and the nullable account columns
+  `flat_rate_income_account_id` and `flat_rate_expense_account_id`;
+  `add_flat_rate_to_tax_returns_table` adds a nullable
+  `tax_returns.outside_scheme_journal_line_ids` and `tax_returns.flat_rate`, and a
+  nullable `tax_return_lines.flat_rate_treatment`. No backfill and no `app:upgrade`
+  step.
+- **Choose the MySQL version for Docker installs.** `MYSQL_VERSION` in `.env` sets the
+  image for the `mysql` and `backup` containers. It defaults to 8.4, so nothing changes
+  until you set it, and 8.4 stays the version LineLedger is tested on. 9.7 also works,
+  but the move is one-way: README → MySQL version has the steps, including the
+  `mysql_native_password` check, since MySQL 9 removed that sign-in method.
+  `docker-compose.yml` and `.env.example` changed. On a Droplet, `lineledger upgrade`
+  now refuses a release whose compose file would start MySQL 8.4 on a 9.7 database,
+  and copies an `image:` line edited by hand into `MYSQL_VERSION` before it replaces
+  the compose file.
+
+### Fixed
+
+- **A foreign payment's home value follows its amount.** `home_amount_cents` on a
+  receipt or bill payment was set once, when the rate was first locked, so editing
+  the amount of a posted foreign payment left the old home value behind. The Form
+  1099 totals read that column for bill payments. It is now brought back to the
+  amount at the payment's rate every time the payment is saved or posted.
+- **A voided manual journal entry cancels out on a tax return.** Tax keyed straight
+  to an agency's payable account in a journal entry counts as collected (a credit) or
+  as an input tax credit (a debit). Voiding the entry wrote the opposite line, and
+  that line was counted by the side it landed on, so a voided credit left both
+  Collected and the input tax credits too high by the same amount. The net owing was
+  right, but the two figures (Boxes 1 and 4 on a UK VAT return) were not. The void
+  now comes off the figure the entry went into, on tax returns, the Sales Tax report
+  and the VAT Return report. Filed returns keep the figures they were filed with.
+- **Boxes 6 and 7 follow the line that stays on a UK VAT return.** When an invoice or
+  bill was voided in the period it was posted in and only one of its two lines was
+  left off the return, its value before VAT was dropped from Box 6 or 7 altogether
+  while its VAT stayed in Box 1 or 4. Each line now takes its own half of the value.
+
+### Documentation
+
+- **Multi-currency docs cover a payment's own rate.** A new section explains typing
+  your bank's rate on a payment, correcting it on a posted one, and where the
+  exchange difference shows; the page also says when a manual rate applies and how
+  to remove one, and no longer says a payment always locks the rate in force on its
+  date.
+
+### Changed
+
+- **Dependencies updated.** `livewire/livewire` 4.4.11, `laravel/passport` 13.12.0,
+  `laravel/mcp` 1.3.0, `laravel/nightwatch` 1.30.7, `openspout/openspout` 5.15.4,
+  `smalot/pdfparser` 2.14.0 and `resend/resend-php` 1.19.0, with the Symfony
+  components they share moving from 8.1 to 8.2.0 and Guzzle to 8.6.4; `vite` 8.4.1,
+  `autoprefixer` 10.7.1 and `concurrently` 10.1.0 in the front end; Pint 1.32.3,
+  Pail 1.3.0 and Pao 1.1.6 among the development tools; and the setup-node action
+  (7.2.0) in CI. No migrations and no configuration changes.
+
+### Security
+
+- **Passkey libraries updated.** `web-auth/webauthn-lib` 5.3.18,
+  `spomky-labs/pki-framework` 1.6.4 and `spomky-labs/cbor-php` 3.4.3, the libraries
+  behind passkey sign-in (required through `laravel/passkeys`). They fix advisories
+  published on 2026-12-04 and 2026-12-05, among them GHSA-3m9m-888v-4275: an `x5c`
+  sent as a CBOR map bypassed attestation chain validation. Lock file only; no other
+  dependency changed.
+
 ## [1.5.3] - 2026-12-06
 
 **Highlights.** Each organization now chooses how amounts print on its documents:

@@ -364,6 +364,12 @@ have a posted state, and the HTTP verbs map onto it:
 | `DELETE /{resource}/{id}?permanent=true` | Deletes, `204`. | **Deletes** it as if never entered (posted or voided): the document, its lines and its journal entries leave the books and every report; the audit log keeps the record. `204`, or `409` with a `blockers` array when something still depends on it (a payment applied, a deposit holding it, …), or `422` for a closed period or a filed tax return. An optional `reason` is kept with the record. |
 | `POST /{resource}/{id}/void` | `409` (nothing to reverse; delete it). | **Voids**, returns `200` and the voided document; `409` once voided. |
 
+Tax returns are the exception to the `DELETE` rows. A filed return is a legal filing,
+so `DELETE /tax-returns/{id}` deletes only a draft: `204`, with the same record kept
+in the audit log and on the Voided/Deleted Transactions report, and an optional
+`reason`. A filed or voided return answers `409`, with or without `permanent=true`;
+void a filed return with `POST /tax-returns/{id}/void`.
+
 `PATCH`/`PUT`, `DELETE` and `POST /{resource}/{id}/{action}` on an existing record
 return **`423`** while someone has that record open for editing in the web app
 (bank reconciliations, stock adjustments and tax-return payments excepted) — see
@@ -439,6 +445,130 @@ curl -X POST https://your-host/api/v1/invoices \
 
 The response has `status: "draft"` and a null `journal_entry_id`. Post it later with
 `POST /api/v1/invoices/{id}/post`.
+
+### 4.2 UK VAT returns and the Flat Rate Scheme
+
+A UK organization's filed tax return also carries **`vat_boxes`**: the nine boxes of
+HMRC's VAT return (`box1` … `box9`, in pence; Boxes 6–9 are whole pounds), frozen at
+filing. It is `null` on a draft and outside the UK. `box5` always equals `net_cents`.
+
+A business on HMRC's **Flat Rate Scheme** still charges VAT on its invoices but owes
+HMRC a flat percentage of its VAT-inclusive turnover, and reclaims no input VAT. The
+scheme belongs to the VAT registration, so it is set on the **tax agency**:
+
+```bash
+# Put the agency on the scheme at 16.5% from 1 April 2026.
+# PATCH is a full update: name and payable_account_id are still required.
+curl -X PATCH https://your-host/api/v1/tax-agencies/3 \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{
+    "name": "HM Revenue & Customs",
+    "payable_account_id": 21,
+    "flat_rate_scheme": {
+      "rates": [{"from": "2026-04-01", "basis_points": 1650}],
+      "left_on": null
+    }
+  }'
+```
+
+- **`flat_rate_scheme.rates`** lists the flat rate from each date, in basis points
+  (`1650` = 16.5%; above 0 and below 10000). Add a row when the rate changes — the end
+  of the first-year reduction, say. Each date may appear once; rows are stored and
+  returned oldest first. **`left_on`** is the first day back under the normal VAT
+  rules (the scheme applies through the day before) and must fall after the last
+  rate's date. Send `"flat_rate_scheme": null` to take the agency off the scheme;
+  leave the key out and what is saved stays as it is.
+- **`flat_rate_income_account_id`** and **`flat_rate_expense_account_id`** are where
+  filing posts the scheme's effect. Leave them out and LineLedger finds or creates a
+  "Flat Rate Scheme VAT Adjustment" income account and an "Irrecoverable VAT" expense
+  account. An account you name must be one of yours and in your home currency, and
+  can't be an Accounts Receivable or Payable control account or the agency's own
+  payable account. The same holds the other way round: while the agency is on the
+  scheme, a `payable_account_id` that is one of its two scheme accounts answers `422`.
+- Only an organization that files a UK VAT return can use the scheme. Any other
+  answers `422` with an error on `flat_rate_scheme`.
+
+A period that holds a change of rate, or the day the business joined or left, is
+worked out in parts, one each side of the date. Each day of the period is on the
+scheme at one rate or off it, and on a day on the scheme:
+
+| Line on the VAT payable account | By default | In `outside_scheme_journal_line_ids` |
+|---|---|---|
+| Output VAT from an invoice, sales receipt or credit memo | In the scheme: the flat rate VAT replaces it. | Due in full (Box 1) — the sale of capital goods whose VAT was reclaimed. |
+| Any other output VAT (a manual journal entry) | Outside the scheme, due in full. | No effect. |
+| Input VAT, whatever posted it | Not reclaimed; filing moves it to the expense account. | Reclaimed (Box 4) — a single purchase of capital goods of £2,000 or more including VAT. |
+| The void of a transaction that an earlier **filed** return accounted for outside the scheme | Outside the scheme with it: the VAT reclaimed is repaid, the VAT paid in full comes back in full. | No effect. |
+
+A void whose transaction is in the same period follows that transaction's line, and
+any other void is in the scheme unless you list it. A vendor credit or credit memo
+carries no link to the bill or invoice it corrects, so list it yourself when that
+document was accounted for outside the scheme.
+
+**`outside_scheme_journal_line_ids`** on a tax return is that list: ids of journal
+lines on the agency's payable account. Read them from the document's journal entry
+(`GET /api/v1/journal-entries/{journal_entry_id}` → the line whose `account_id` is the
+agency's `payable_account_id`). One line takes its whole document outside the scheme.
+The key behaves like `excluded_journal_line_ids`: leave it out on an update to keep
+the saved list, send `[]` to clear it. It is ignored when the agency isn't on the
+scheme, and so is an id that isn't a VAT line of the period.
+
+```bash
+# A £5,000 + £1,000 VAT equipment purchase posted journal line 812 on the VAT account.
+RETURN_ID=$(curl -sX POST https://your-host/api/v1/tax-returns \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{
+    "tax_agency_id": 3,
+    "period_start": "2026-04-01",
+    "period_end": "2026-06-30",
+    "outside_scheme_journal_line_ids": [812]
+  }' | jq '.data.id')
+
+curl -sX POST "https://your-host/api/v1/tax-returns/$RETURN_ID/file" \
+  -H "Authorization: Bearer $KEY" | jq '.data | {net_cents, vat_boxes, flat_rate}'
+```
+
+What the return reports under the scheme:
+
+- **`collected_cents` and `paid_cents` stay the VAT in the ledger**, and
+  **`net_cents` includes the scheme's effect** — on a draft too — so `net_cents` is no
+  longer `collected_cents − paid_cents + other_adjustments_cents`. The gap is
+  `flat_rate.effect_on_net_cents` once filed (also `reconciliation.return_flat_rate_cents`).
+- **`flat_rate`** is the calculation, frozen at filing (`null` on a draft and on a
+  return that wasn't under the scheme): one entry in `segments` per stretch of the
+  period (`from`, `to`, `basis_points` — `null` for days off the scheme —
+  `turnover_cents`, `flat_rate_vat_cents`, `vat_charged_cents`,
+  `input_vat_not_reclaimed_cents` and the four `outside_*` figures), then the same
+  figures summed, plus `income_effect_cents`, `expense_effect_cents`,
+  `effect_on_net_cents`, `sales_value_cents` and `purchases_value_cents`.
+- **`vat_boxes`** follow the scheme: Box 1 is the flat rate VAT plus VAT due outside
+  the scheme, Box 4 only the input VAT reclaimed outside it, Box 6 the flat rate
+  turnover **including VAT** plus the ex-VAT value of sales outside the scheme, and
+  Box 7 only the purchases accounted for outside it.
+- **`lines[].flat_rate_treatment`** on a filed return is how each line was treated:
+  `in_scheme`, `outside` (listed, itself or through its document),
+  `outside_with_original` (the void of a transaction an earlier filed return
+  accounted for outside the scheme) or `always_outside` (output VAT with no sales
+  document behind it). It is `null` on a day off the scheme and on a return that
+  wasn't under it.
+
+Worked through: £10,000 + £2,000 VAT invoiced in the period is £12,000 of turnover;
+at 16.5% the flat rate VAT is £1,980, so `net_cents` is `198000`, `vat_boxes.box1` is
+`198000`, `vat_boxes.box6` is `1200000` and `flat_rate.income_effect_cents` is `-2000`
+— the £20 kept.
+
+**Filing** posts the scheme's effect in the same journal entry as the return's
+adjustments (`adjustment_journal_entry_id`), dated the period's last day:
+`income_effect_cents` against the income account and `expense_effect_cents` against
+the expense account, each against the VAT payable account, so that account moves by
+what the return says is owed for the period. Filing answers `422` if either account is
+missing from the agency, and for a period the books are closed for.
+`POST /tax-returns/{id}/void` reverses the entry.
+
+Turnover is counted on the invoice date (HMRC's basic turnover method). The cash-based
+and retailer's methods, the limited cost business test and Boxes 2, 8 and 9 are not
+worked out. A void is treated by its own date, so one dated across a change of rate,
+or across the day the business joined or left the scheme, comes off at the rules of
+the void's date; correct the difference with an adjustment on the return.
 
 ---
 
@@ -528,6 +658,33 @@ negative `amount_cents`, linked back through `refunded_receipt_id` and
 `from_invoice_id`) and needs no credit memo; the invoice itself is unchanged. The
 refund nets out of the next deposit like any card receipt, and a deposit whose
 refunds outweigh its receipts posts with a negative total, as money out of the bank.
+
+**A payment in a foreign currency converts at its own rate.** A receipt from a
+customer in a foreign currency, and a bill payment to a vendor in one, take an
+optional `fx_rate`: the rate the bank used, home units per 1 foreign unit, above
+zero, at most 8 decimal places (`"1.35"`; send a string to keep every digit). It is
+saved on that payment alone and never changes the organization's exchange rates.
+The bank leg posts at it, each invoice or bill is cleared at the rate it was booked
+at, and the difference posts to Exchange Gain or Loss. Without `fx_rate` the payment
+takes the rate on file for its date the first time it posts (manual rate first, then
+the daily fetched rate). Unlike other optional fields, leaving `fx_rate` out of a
+`PATCH` keeps the saved rate, even when the date changes; sending it replaces the
+rate, and a posted payment is reposted at the new one. On a home-currency payment
+`fx_rate` is a `422`. Receipts and bill payments report `currency_code`, `fx_rate`
+and `home_amount_cents` (the amount at that rate), all `null` in the home currency.
+
+**So does a foreign-currency document.** Invoices, bills and credit memos to a
+customer or vendor in a foreign currency, and cheques and deposits on a foreign bank
+account, take the same optional `fx_rate`, saved on that document alone. Without it
+the document takes the rate on file for its date the first time it posts, as before.
+Left out of an update, the saved rate is kept, even when the date changes; sent, it
+replaces the rate and a posted document is reposted at it. A cheque or deposit moved
+to a bank account in another currency drops the old rate. While posted payments are
+applied to an invoice or bill, they clear it at its rate, so a different `fx_rate` is
+a `422` (remove the invoice or bill from those payments first; the same rate again is
+accepted). On a home-currency document `fx_rate` is a `422`. These resources report
+`currency_code`, `fx_rate` and the home value: `home_total_cents` on invoices, bills
+and credit memos, `home_amount_cents` on cheques and deposits.
 
 ### 5.4 Reconcile what you've sent
 

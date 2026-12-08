@@ -203,8 +203,9 @@ database restored without it can't read them. Upgrading later? Read
 - **Tax** — sales-tax codes; sales-tax returns that take adjustments (a commission, a
   fee, a balance carried forward) and reconcile to the tax payable account before they
   file; a **VAT Return** *(UK)* that works out HMRC's nine boxes from the books (copy
-  them into Making Tax Digital software to submit); and GIFI Schedule 100/125
-  statements *(Canada)*.
+  them into Making Tax Digital software to submit), under the normal rules or HMRC's
+  **Flat Rate Scheme** with your own flat rate, where filing posts the scheme's effect
+  to the ledger; and GIFI Schedule 100/125 statements *(Canada)*.
 - **Documents** — a per-organization document repository (folders + private-by-default
   sharing) plus a unified transaction-attachment index.
 - **Document inbox** — drop receipts and bills in by drag-and-drop or by forwarding
@@ -283,7 +284,7 @@ database restored without it can't read them. Upgrading later? Read
 | Object storage | `league/flysystem-aws-s3-v3` — S3 or any S3-compatible store (MinIO, R2, B2) for attachments, logos and backups; local disks by default. See [Object storage](#object-storage) |
 | Payments | Stripe Connect — an organization's own customers pay its invoices by card, via `stripe/stripe-php` |
 | AI / MCP | Laravel MCP server (`laravel/mcp`) — read-only Q&A tools + an opt-in write server |
-| AI (in-app) | Optional and off by default, all behind `ANTHROPIC_API_KEY`: document-inbox OCR, AI daily insights, the bank-import PDF fallback, and the transaction-classification fallback. See [Optional subsystems](#optional-subsystems) |
+| AI (in-app) | Optional and off by default, all behind `ANTHROPIC_API_KEY`: document-inbox OCR, AI daily insights, the bank-import PDF fallback, and the transaction-classification fallback. An organization can also turn all AI off for itself, MCP connections included. See [Optional subsystems](#optional-subsystems) |
 | Mail | Any Laravel mailer; Resend bundled (`resend/resend-php`), `log` by default |
 | PDFs | `barryvdh/laravel-dompdf` + `tecnickcom/tcpdf` + `setasign/fpdi` (slip templates) |
 | PDF text extraction | poppler `pdftotext` when installed, else the bundled pure-PHP `smalot/pdfparser` (bank-statement import) |
@@ -546,6 +547,7 @@ you need the full set of knobs; the keys below are the ones that turn the featur
 | **AI daily insights** | `INSIGHTS_AI_ENABLED=true` + `ANTHROPIC_API_KEY`; `INSIGHTS_AI_MODEL` / `_EFFORT` / `_MAX_CANDIDATES` / `_TIMEOUT` | `config/insights.php` |
 | **Bank-import AI fallback** | `BANK_IMPORT_AI_ENABLED=true` + `ANTHROPIC_API_KEY` **and** the per-organization **Use AI to read bank statements** switch on the organization edit page; `BANK_IMPORT_PDF_EXTRACTOR`, `BANK_IMPORT_AI_MODEL` / `_EFFORT` / `_DRIVER` / `_TIMEOUT` / `_SAMPLE_ROWS`, `BANK_IMPORT_MAX_KILOBYTES`, `BANK_IMPORT_DATE_TOLERANCE_DAYS` | `config/banking.php` |
 | **Transaction classification** | The history-based suggester is on by default; tune history depth with `CLASSIFICATION_HISTORY_DAYS`, `CLASSIFICATION_MAX_HISTORY_ROWS`, `CLASSIFICATION_DESCRIPTION_HISTORY_LIMIT`. The AI fallback (`CLASSIFICATION_AI_MAX_DESCRIPTIONS` batches it) has no switch of its own — it rides the inbox OCR gate above, so nothing leaves the server unless OCR is on | `config/classification.php` |
+| **Per-organization AI switch** | On by default, with no key to set: each organization has **Allow AI features** on its edit page. Turned off, every AI row above does nothing for that organization whatever its own switches say, and both MCP servers (the read-only Business Q&A one and agentic writes) answer it with 403. Its opt-ins, API keys and OAuth connections are kept for when it is turned back on, and the REST API is unaffected | `companies.settings` (`ai.enabled`) |
 | **Edit locks** (one member edits a record at a time) | On by default; `EDIT_LOCKS_ENABLED=false` switches it off. Tune with `EDIT_LOCKS_TTL_SECONDS` (lease length, 120 — keep it above 60, since hidden tabs renew about once a minute), `EDIT_LOCKS_HEARTBEAT_SECONDS` (30), `EDIT_LOCKS_IDLE_MINUTES` (15) and `EDIT_LOCKS_PRUNE_AFTER_DAYS` (7). None of these are in `.env.example`; add the ones you change | `config/edit_locks.php` |
 | **Deleted-organization grace period** | On by default: an organization its owner deletes is hidden at once and permanently erased by `companies:purge-deleted` after `COMPANY_PURGE_AFTER_DAYS` (30). A site admin can restore it until then. Not in `.env.example`; add it if you change it | `config/companies.php` |
 | **In-app support tickets** | On by default; `SUPPORT_ENABLED=false` drops the Support entry from both account menus and 404s `/support`. Tickets already raised are kept and stay readable in the admin portal | `config/support.php` |
@@ -767,8 +769,8 @@ page current — nothing runs it for you (see [Operating & maintenance](#operati
 
 The easiest way to run LineLedger yourself. One prebuilt image
 (`ghcr.io/lineledger/lineledger`) runs the web app, the queue worker, and the
-scheduler as three containers alongside MySQL 8.4 — Docker and Docker Compose are
-the only requirements. Release tags are built for **linux/amd64 and linux/arm64**;
+scheduler as three containers alongside MySQL 8.4 (see [MySQL version](#mysql-version)
+before you change it) — Docker and Docker Compose are the only requirements. Release tags are built for **linux/amd64 and linux/arm64**;
 the `edge` build from `main` is amd64-only.
 
 ### Quick start
@@ -946,6 +948,53 @@ it says what to do coming from the stable release before it, and whether you can
 go back without restoring a backup. Leaving next is `lineledger channel stable`
 (or a stable pin): the install stays where it is until stable catches up, and
 `lineledger upgrade` never moves it backwards unless you name the release.
+
+### MySQL version
+
+The stack runs **MySQL 8.4**, the long-term-support line LineLedger is developed and
+tested on, and `docker compose pull` brings its patch releases. Stay on it unless you
+have a reason to move. **MySQL 9.7**, the newer long-term-support line, also works:
+set `MYSQL_VERSION=9.7` in `.env` and both the `mysql` and `backup` containers use
+it. Releases up to 1.5.3 ignore the setting and always run 8.4.
+
+**Moving to 9.7 is one-way.** MySQL 9.7 upgrades the database files the first time it
+starts, and MySQL 8.4 refuses to start on them afterwards ("Cannot downgrade … Downgrade
+is only permitted between patch releases"). The only way back to 8.4 is restoring the
+backup from step 1, which loses everything entered since. So once you have moved, never
+set `MYSQL_VERSION` back to 8.4, and don't roll LineLedger back to 1.5.3 or earlier,
+whose compose files run 8.4. On a Droplet, `lineledger upgrade` refuses such a release
+rather than break the database.
+
+```bash
+./backup.sh                                # 1. your only way back to 8.4: copy it off the server
+docker compose exec mysql sh -c \
+  'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT user, host, plugin FROM mysql.user"'   # 2.
+# 3. in .env:  MYSQL_VERSION=9.7
+docker compose pull mysql && docker compose up -d   # 4. 9.7 upgrades the files as it starts
+docker compose logs mysql                  #    wait for "ready for connections"
+docker compose exec app php artisan app:upgrade --verify   # 5. prove the books
+```
+
+- **Step 2 is the password check.** MySQL 9 removed the `mysql_native_password`
+  sign-in method, so an account that still uses it can't connect after the move. Every
+  account the stack creates (`lineledger`, `root` and MySQL's own) uses
+  `caching_sha2_password`. If a row says `mysql_native_password`, it is an account
+  you added (a reporting tool, a backup user): switch it before step 3 with
+  `ALTER USER 'name'@'host' IDENTIFIED WITH caching_sha2_password BY 'its password';`.
+  MySQL 8.4 already turns that method off unless it was turned back on, so such an
+  account most likely can't sign in today either.
+- **Write `9.7`, not `lts` or `latest`.** Those tags move to the next major version on
+  an ordinary `docker compose pull`: the same one-way step, taken without a backup.
+- **Already changed the `image:` line in `docker-compose.yml` by hand?** Put the same
+  version in `.env` as `MYSQL_VERSION` before you fetch a new compose file or run
+  `lineledger upgrade`. The new file reads the setting and would otherwise start 8.4,
+  which can't open your data. On a Droplet already running a release after 1.5.3,
+  `lineledger upgrade` copies a hand-edited version into `.env` for you; the upgrade
+  from 1.5.3 itself runs 1.5.3's command, which doesn't, so set it yourself first.
+- **On a Droplet**, run the steps from `/opt/lineledger` (`lineledger backup` is step 1).
+  **On Forge or your own server**, upgrading MySQL is the server's job, and the same
+  two rules apply: check for `mysql_native_password` accounts first, and expect no way
+  back to 8.4 except a restore.
 
 ### Backups
 
