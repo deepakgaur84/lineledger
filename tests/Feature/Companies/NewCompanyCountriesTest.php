@@ -100,7 +100,7 @@ describe('the setting', function () {
         config(['companies.countries' => 'CA,UK']);
 
         expect(fn () => NewCompanyCountries::all())
-            ->toThrow(InvalidArgumentException::class, 'COMPANY_COUNTRIES lists UK, which is not a supported country. Use any of CA, US, GB.');
+            ->toThrow(InvalidArgumentException::class, 'COMPANY_COUNTRIES lists UK, which is not a supported country. Use any of CA, US, GB, ZZ.');
     });
 
     test('points each other country to its sibling site, never to this one', function () {

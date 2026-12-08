@@ -2,6 +2,7 @@
 
 namespace App\Services\Posting;
 
+use App\Contracts\CompanyAccess;
 use App\Enums\AccountSubtype;
 use App\Enums\AccountType;
 use App\Enums\AuditAction;
@@ -154,57 +155,6 @@ class JournalPoster
 
             return $entry;
         });
-    }
-
-    /**
-     * Fork: tag lines that carry no class / location from the account defaults.
-     *
-     * A line takes its own account's default first. Income and expense lines
-     * then fall back to the default of a bank or credit card account on the same
-     * entry, so every transaction through that account is tagged. Balance-sheet
-     * lines (AR, AP, tax payable…) never inherit from the bank — they stay
-     * untagged unless their own account has a default. Anything a person or a
-     * document already chose is left alone.
-     */
-    private function applyAccountDimensionDefaults(JournalEntry $entry): void
-    {
-        $lines = $entry->lines->filter(fn ($line): bool => $line->getAttribute('class_id') === null || $line->getAttribute('location_id') === null);
-
-        if ($lines->isEmpty()) {
-            return;
-        }
-
-        $accounts = Account::withoutGlobalScopes()
-            ->whereIn('id', $entry->lines->pluck('account_id')->unique()->all())
-            ->get(['id', 'type', 'subtype', 'default_class_id', 'default_location_id'])
-            ->keyBy('id');
-
-        if ($accounts->every(fn (Account $a): bool => $a->default_class_id === null && $a->default_location_id === null)) {
-            return;
-        }
-
-        $bank = $accounts->first(fn (Account $a): bool => in_array($a->getRawOriginal('subtype'), [AccountSubtype::Bank->value, AccountSubtype::CreditCard->value], true)
-            && ($a->default_class_id !== null || $a->default_location_id !== null));
-
-        foreach ($lines as $line) {
-            $account = $accounts->get($line->account_id);
-
-            if ($account === null) {
-                continue;
-            }
-
-            $inherits = in_array($account->getRawOriginal('type'), [AccountType::Income->value, AccountType::Expense->value], true);
-
-            $ownClass = $line->getAttribute('class_id');
-            $ownLocation = $line->getAttribute('location_id');
-
-            $classId = $ownClass ?? $account->default_class_id ?? ($inherits ? $bank?->default_class_id : null);
-            $locationId = $ownLocation ?? $account->default_location_id ?? ($inherits ? $bank?->default_location_id : null);
-
-            if ($classId !== $ownClass || $locationId !== $ownLocation) {
-                $line->forceFill(['class_id' => $classId, 'location_id' => $locationId])->saveQuietly();
-            }
-        }
     }
 
     /**
@@ -376,5 +326,56 @@ class JournalPoster
     protected function nextEntryNo(JournalEntry $original): string
     {
         return 'REV-'.$original->entry_no.'-'.now()->format('YmdHis');
+    }
+
+    /**
+     * Fork: tag lines that carry no class / location from the account defaults.
+     *
+     * A line takes its own account's default first. Income and expense lines
+     * then fall back to the default of a bank or credit card account on the same
+     * entry, so every transaction through that account is tagged. Balance-sheet
+     * lines (AR, AP, tax payable…) never inherit from the bank — they stay
+     * untagged unless their own account has a default. Anything a person or a
+     * document already chose is left alone.
+     */
+    private function applyAccountDimensionDefaults(JournalEntry $entry): void
+    {
+        $lines = $entry->lines->filter(fn ($line): bool => $line->getAttribute('class_id') === null || $line->getAttribute('location_id') === null);
+
+        if ($lines->isEmpty()) {
+            return;
+        }
+
+        $accounts = Account::withoutGlobalScopes()
+            ->whereIn('id', $entry->lines->pluck('account_id')->unique()->all())
+            ->get(['id', 'type', 'subtype', 'default_class_id', 'default_location_id'])
+            ->keyBy('id');
+
+        if ($accounts->every(fn (Account $a): bool => $a->default_class_id === null && $a->default_location_id === null)) {
+            return;
+        }
+
+        $bank = $accounts->first(fn (Account $a): bool => in_array($a->getRawOriginal('subtype'), [AccountSubtype::Bank->value, AccountSubtype::CreditCard->value], true)
+            && ($a->default_class_id !== null || $a->default_location_id !== null));
+
+        foreach ($lines as $line) {
+            $account = $accounts->get($line->account_id);
+
+            if ($account === null) {
+                continue;
+            }
+
+            $inherits = in_array($account->getRawOriginal('type'), [AccountType::Income->value, AccountType::Expense->value], true);
+
+            $ownClass = $line->getAttribute('class_id');
+            $ownLocation = $line->getAttribute('location_id');
+
+            $classId = $ownClass ?? $account->default_class_id ?? ($inherits ? $bank?->default_class_id : null);
+            $locationId = $ownLocation ?? $account->default_location_id ?? ($inherits ? $bank?->default_location_id : null);
+
+            if ($classId !== $ownClass || $locationId !== $ownLocation) {
+                $line->forceFill(['class_id' => $classId, 'location_id' => $locationId])->saveQuietly();
+            }
+        }
     }
 }
