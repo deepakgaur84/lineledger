@@ -333,7 +333,7 @@ new #[Title('Bank register')] class extends Component {
      * reads "Expense: Corner Cafe" like a feed row names its merchant. The name
      * links to the contact when there is one and this viewer may open it.
      *
-     * @return array<int, array{name: string, url: ?string}> keyed by journal entry id
+     * @return array<int, array{name: string, url: ?string, label: string, detail: string}> keyed by journal entry id
      */
     #[Computed]
     public function expensePayees(): array
@@ -348,7 +348,7 @@ new #[Title('Bank register')] class extends Component {
         $expenses = Expense::query()->withTrashed()
             ->with('payee')
             ->whereIn('id', $entries->pluck('source_id')->unique()->all())
-            ->get(['id', 'payee_name', 'payee_contact_id'])
+            ->get(['id', 'reference', 'memo', 'payee_name', 'payee_contact_id'])
             ->keyBy('id');
 
         $resolver = app(ContactLinkResolver::class);
@@ -364,6 +364,8 @@ new #[Title('Bank register')] class extends Component {
 
             $byEntry[(int) $entry->id] = [
                 'name' => $name,
+                'label' => 'Expense'.($expense->reference ? ' '.$expense->reference : ''),
+                'detail' => trim((string) preg_replace('/\\s+/u', ' ', (string) $expense->memo)),
                 'url' => $expense->payee ? $resolver->urlForViewer($expense->payee, $this->company, Auth::user()) : null,
             ];
         }
@@ -376,21 +378,22 @@ new #[Title('Bank register')] class extends Component {
      * expense's bank leg reads "Expense" or "Expense 12: note"; the payee goes after
      * the label: "Expense: Corner Cafe — note".
      *
-     * @return array{before: string, payee: ?array{name: string, url: ?string}, after: string}
+     * @return array{before: string, payee: ?array{name: string, url: ?string, label: string, detail: string}, after: string}
      */
     public function memoParts(JournalLine $line): array
     {
         $memo = $this->lineMemo($line);
         $payee = $this->expensePayees[(int) $line->journal_entry_id] ?? null;
 
-        if ($payee === null || $this->hidesLine($line) || $memo === null
-            || preg_match('/^(Expense(?: \S+)?)(?:: (.*))?$/su', $memo, $m) !== 1) {
+        if ($payee === null || $this->hidesLine($line)) {
             return ['before' => (string) $memo, 'payee' => null, 'after' => ''];
         }
 
-        $detail = trim((string) ($m[2] ?? ''));
-
-        return ['before' => $m[1].': ', 'payee' => $payee, 'after' => $detail !== '' ? ' — '.$detail : ''];
+        return [
+            'before' => $payee['label'].': ',
+            'payee' => $payee,
+            'after' => $payee['detail'] !== '' ? ' — '.$payee['detail'] : '',
+        ];
     }
 
     /**
