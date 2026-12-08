@@ -359,7 +359,7 @@ it('is reachable from the report catalog and renderable outside a Livewire reque
  *
  * @return array{0: float, 1: float}
  */
-function pdfPageSize(BinaryFileResponse $response): array
+function depreciationPdfPageSize(BinaryFileResponse $response): array
 {
     $bytes = (string) file_get_contents($response->getFile()->getPathname());
 
@@ -375,7 +375,7 @@ it('prints the PDF on landscape A4, because the default columns cannot fit a por
         ->set('startDate', '2026-01-01')
         ->set('endDate', '2026-01-31');
 
-    [$width, $height] = pdfPageSize($component->instance()->exportPdf());
+    [$width, $height] = depreciationPdfPageSize($component->instance()->exportPdf());
 
     expect($width)->toBeGreaterThan($height)
         ->and(round($width))->toBe(842.0)
@@ -392,7 +392,7 @@ it('stays landscape with every one of the 17 columns switched on', function () {
 
     expect($component->instance()->visibleColumns)->toHaveCount(17);
 
-    [$width, $height] = pdfPageSize($component->instance()->exportPdf());
+    [$width, $height] = depreciationPdfPageSize($component->instance()->exportPdf());
 
     expect($width)->toBeGreaterThan($height);
 });
