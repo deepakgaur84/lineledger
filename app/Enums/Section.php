@@ -62,11 +62,22 @@ enum Section: string
             self::Banking => __('Bank register, reconciliation, cheques and deposits.'),
             self::Inbox => __('Incoming receipts and bills awaiting review.'),
             self::Fundraising => __('Donations, grants and official donation receipts.'),
-            self::Reports => __('Financial reports and tax returns.'),
+            self::Reports => __('Financial reports, tax returns and filing deadlines.'),
             self::Lists => __('Items, tax codes and payment terms.'),
             self::Documents => __('Company document repository and attachment index.'),
             self::Settings => __('Company settings and integrations.'),
         };
+    }
+
+    /**
+     * Whether the section is still experimental. An experimental section shows
+     * an Experimental badge wherever it can be switched on or reached, and
+     * Payroll asks the member to confirm they understand before it is turned
+     * on. Change this when a section is no longer experimental.
+     */
+    public function isExperimental(): bool
+    {
+        return $this === self::Payroll;
     }
 
     /**
