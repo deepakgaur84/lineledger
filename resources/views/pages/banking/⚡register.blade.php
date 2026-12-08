@@ -339,7 +339,7 @@ new #[Title('Bank register')] class extends Component {
     public function expensePayees(): array
     {
         $entries = $this->lines->pluck('journalEntry')->filter()
-            ->filter(fn ($entry) => $entry->source_type === Expense::class && $entry->source_id !== null);
+            ->filter(fn ($entry) => in_array($entry->source_type, [Expense::class, (new Expense)->getMorphClass()], true) && $entry->source_id !== null);
 
         if ($entries->isEmpty()) {
             return [];
