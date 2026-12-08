@@ -39,6 +39,8 @@ new class extends Component
 
         $today = $this->company->currentDateTime();
 
+        $viewer = Auth::user();
+
         $insight = DailyInsight::query()
             ->whereIn('insight_date', [$today->toDateString(), $today->subDay()->toDateString()])
             ->whereIn('type', InsightDetectorRegistry::typesVisibleTo($this->company, $viewer instanceof User ? $viewer : null))
