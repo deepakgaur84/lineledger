@@ -55,7 +55,11 @@ it('names the payee in an expense row', function () {
 it('keeps the operator memo after the payee', function () {
     ($this->expenseFor)('Corner Cafe', 2350, 'team lunch');
 
-    ($this->register)()->assertSee('Corner Cafe — team lunch');
+    $html = ($this->register)()->html();
+    preg_match_all('/data-test="register-memo"[^>]*>(.*?)<\/td>/s', $html, $m);
+    $memos = array_map(fn ($c) => trim(html_entity_decode(strip_tags($c))), $m[1]);
+
+    expect(implode(' | ', $memos))->toContain('Corner Cafe — team lunch');
 });
 
 it('links the payee to its contact', function () {
