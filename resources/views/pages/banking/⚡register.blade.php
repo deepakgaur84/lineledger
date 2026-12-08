@@ -672,7 +672,7 @@ new #[Title('Bank register')] class extends Component {
                             @endif
                         </td>
                         @php $memoParts = $this->memoParts($line); @endphp
-                        <td class="px-3 py-2 text-muted-foreground" data-test="register-memo">{{ $memoParts['before'] }}@if ($memoParts['payee'] !== null)@if ($memoParts['payee']['url'] !== null)<a href="{{ $memoParts['payee']['url'] }}" wire:navigate class="underline" data-test="register-payee-link">{{ $memoParts['payee']['name'] }}</a>@else{{ $memoParts['payee']['name'] }}@endif{{ $memoParts['after'] }}@endif</td>
+                        <td class="px-3 py-2 text-muted-foreground" data-test="register-memo">{{ $memoParts['before'] }}@if ($memoParts['payee'] !== null){{ $memoParts['payee']['name'] }}{{ $memoParts['after'] }}@endif</td>
                         @php $source = $this->lineSources[$line->id] ?? ['origin' => 'manual', 'matched' => null]; @endphp
                         <td class="px-3 py-2 whitespace-nowrap" data-test="register-source" data-source="{{ $source['origin'] }}">
                             @if ($source['origin'] === 'feed')
