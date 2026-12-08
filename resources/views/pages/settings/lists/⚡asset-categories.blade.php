@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\Activity;
+use App\Livewire\Attributes\RequiresSave;
 use Illuminate\Database\Eloquent\Builder;
 use App\Livewire\Concerns\DeletesListRecords;
 use App\Enums\AccountSubtype;
@@ -99,6 +101,7 @@ new #[Title('Asset categories')] class extends Component {
         }
     }
 
+    #[RequiresSave('editingId', Activity::Assets)]
     public function save(): void
     {
         if ($this->editingId !== null && ! $this->ensureEditLockForSave(AssetCategory::class, $this->editingId)) {

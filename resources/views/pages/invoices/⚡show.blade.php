@@ -263,6 +263,7 @@ new #[Title('Invoice')] class extends Component {
             : [];
     }
 
+    #[Requires(null, PermissionAction::Print)]
     public function sendToClient(SendInvoiceToCustomer $action): void
     {
         $this->validate([
@@ -285,6 +286,8 @@ new #[Title('Invoice')] class extends Component {
         if ($this->sendCcSelf && ($me = Auth::user()?->email) && ! in_array($me, [...$to, ...$cc], true)) {
             $cc[] = $me;
         }
+
+        Recipients::ensureWithinLimit('sendToEmail', $to, $cc, $bcc);
 
         $attachmentIds = [];
 

@@ -188,6 +188,7 @@ trait ManagesStatementLineContacts
      * dropped when the row is confirmed. Create it first so the row is recorded
      * against it. Does nothing when no new name is pending.
      */
+    #[Requires([Activity::Customers, Activity::Vendors], PermissionAction::Create)]
     public function createPendingLineContact(int $lineId): void
     {
         $state = $this->lineContactState($lineId);
@@ -198,6 +199,7 @@ trait ManagesStatementLineContacts
     }
 
     /** Same, for every row on the page — used before a whole-import commit. */
+    #[Requires([Activity::Customers, Activity::Vendors], PermissionAction::Create)]
     public function createAllPendingLineContacts(): void
     {
         foreach (array_keys($this->lineContact) as $lineId) {

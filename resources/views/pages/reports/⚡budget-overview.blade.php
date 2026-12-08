@@ -1,6 +1,8 @@
 <?php
 
 use App\Concerns\EmailsReport;
+use App\Enums\PermissionAction;
+use App\Livewire\Attributes\Requires;
 use App\Models\Budget;
 use App\Models\Company;
 use App\Services\Reporting\PdfExporter;
@@ -112,6 +114,8 @@ new #[Title('Budget Overview')] class extends Component {
 
         return ['rows' => $rows, 'column_totals' => $columnTotals, 'grand_total' => $grandTotal];
     }
+
+    #[Requires(null, PermissionAction::Print)]
     public function exportPdf()
     {
         $budget = $this->budget();

@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\PermissionAction;
+use App\Livewire\Attributes\Requires;
 use App\Models\Company;
 use App\Services\BulkImport\BulkImportRegistry;
 use App\Services\BulkImport\GroupedImporterDefinition;
@@ -94,6 +96,7 @@ new #[Title('Bulk Import')] class extends Component {
         $this->dateWarnings = [];
     }
 
+    #[Requires(null, PermissionAction::View)]
     public function downloadTemplate(): \Symfony\Component\HttpFoundation\StreamedResponse
     {
         $importer = $this->currentImporter();
@@ -117,6 +120,7 @@ new #[Title('Bulk Import')] class extends Component {
      * Parse the uploaded CSV and validate every row, populating the preview
      * table. Nothing is created yet — see commitImport().
      */
+    #[Requires(null, PermissionAction::Create)]
     public function validateUpload(): void
     {
         $this->validate(['upload' => ['required', 'file', 'mimes:csv,txt', 'max:10240']]);

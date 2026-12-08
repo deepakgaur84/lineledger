@@ -182,6 +182,7 @@ new #[Title('Journal entry')] class extends Component {
     }
 
     #[GuardsEditLock]
+    #[Requires(null, PermissionAction::Delete)]
     public function void(JournalPoster $poster): void
     {
         abort_unless($this->isManagedHere(), 403);

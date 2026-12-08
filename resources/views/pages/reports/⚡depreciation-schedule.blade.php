@@ -5,6 +5,8 @@ use App\Concerns\EmailsReport;
 use App\Concerns\HasCustomReportHeader;
 use App\Concerns\HasReportDateRange;
 use App\Concerns\Memorizable;
+use App\Enums\PermissionAction;
+use App\Livewire\Attributes\Requires;
 use App\Models\Asset;
 use App\Models\AssetDepreciationEntry;
 use App\Models\Company;
@@ -283,6 +285,7 @@ new #[Title('Depreciation Schedule')] class extends Component {
         return $totals;
     }
 
+    #[Requires(null, PermissionAction::Print)]
     public function exportCsv()
     {
         $r = $this->report;
@@ -306,6 +309,7 @@ new #[Title('Depreciation Schedule')] class extends Component {
         );
     }
 
+    #[Requires(null, PermissionAction::Print)]
     public function exportPdf()
     {
         $r = $this->report;

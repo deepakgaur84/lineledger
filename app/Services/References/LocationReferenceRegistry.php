@@ -18,6 +18,8 @@ final class LocationReferenceRegistry
     public static function columns(): array
     {
         return [
+            // Fork: an account's default location (accounts.default_location_id).
+            ['table' => 'accounts', 'column' => 'default_location_id'],
             ['table' => 'bill_lines', 'column' => 'location_id'],
             ['table' => 'budgets', 'column' => 'location_id'],
             ['table' => 'cheque_lines', 'column' => 'location_id'],

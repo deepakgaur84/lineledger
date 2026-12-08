@@ -472,19 +472,21 @@ new #[Title('Balance Sheet')] class extends Component {
     #[Requires(null, PermissionAction::Print)]
     public function exportPdf()
     {
-        return app(PdfExporter::class)->download('pdf.reports.balance-sheet', [
-            'company' => $this->company,
-            'report' => $this->report,
-            'asOf' => $this->asOf,
-            'showComparison' => $this->showComparison,
-            'comparisonNote' => $this->comparisonNote,
-            'title' => $this->effectiveTitle('Balance Sheet'),
-            'labels' => $this->labels,
-            'fmt' => $this->numberFormat,
-            'notes' => $this->reportNotes,
-            'fcFootnotes' => $this->foreignAccountFootnotes()['by_account'],
-            'fcFootnotesByCurrency' => $this->foreignAccountFootnotes()['by_currency'],
-        ], "balance-sheet-{$this->asOf}.pdf");
+        return $this->inDocumentLanguage(function () {
+            return app(PdfExporter::class)->download('pdf.reports.balance-sheet', [
+                'company' => $this->company,
+                'report' => $this->report,
+                'asOf' => $this->asOf,
+                'showComparison' => $this->showComparison,
+                'comparisonNote' => $this->comparisonNote,
+                'title' => $this->effectiveTitle(__('Balance Sheet')),
+                'labels' => $this->labels,
+                'fmt' => $this->numberFormat,
+                'notes' => $this->reportNotes,
+                'fcFootnotes' => $this->foreignAccountFootnotes()['by_account'],
+                'fcFootnotesByCurrency' => $this->foreignAccountFootnotes()['by_currency'],
+            ], "balance-sheet-{$this->asOf}.pdf");
+        });
     }
 }; ?>
 

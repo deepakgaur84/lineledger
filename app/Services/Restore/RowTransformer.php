@@ -570,6 +570,7 @@ final class RowTransformer
             'bank_reconciliation_id' => 'bank_reconciliations',
             'bank_import_profile_id' => 'bank_import_profiles',
             'attachment_id' => 'attachments',
+            'bank_feed_account_id' => 'bank_feed_accounts', // Fork: the feed that produced the import
         ],
         'bank_statement_lines' => [
             'bank_statement_import_id' => 'bank_statement_imports',
@@ -862,6 +863,7 @@ final class RowTransformer
         'inbox_items' => ['extracted' => 'none'], // OCR output
         'bank_import_profiles' => ['mapping' => 'none'],
         'bank_statement_imports' => ['mapping' => 'none', 'parse_meta' => 'none'],
+        'form_styles' => ['sections' => 'none'], // Fork: ordered section keys, no row ids
         'bank_statement_lines' => ['raw' => 'none'],
     ];
 

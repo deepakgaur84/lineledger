@@ -2,6 +2,8 @@
 
 use App\Concerns\EmailsReport;
 use App\Enums\AccountType;
+use App\Enums\PermissionAction;
+use App\Livewire\Attributes\Requires;
 use App\Models\Account;
 use App\Models\Budget;
 use App\Models\Company;
@@ -179,6 +181,7 @@ new #[Title('Budget vs. Actual by Month')] class extends Component {
         };
     }
 
+    #[Requires(null, PermissionAction::Print)]
     public function exportPdf()
     {
         $budget = $this->budget();

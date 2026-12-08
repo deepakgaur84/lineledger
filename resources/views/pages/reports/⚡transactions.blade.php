@@ -771,30 +771,32 @@ new #[Title('Transactions')] class extends Component {
     #[Requires(null, PermissionAction::Print)]
     public function exportPdf()
     {
-        // The PDF export stays ungrouped (flat rows; extra 'group' keys are
-        // ignored by the template) — grouping is an on-screen + CSV/XLSX
-        // concern. It still inherits exportRows()'s own grouped-vs-not gate
-        // on the balance columns though, since it consumes exportRows()
-        // directly: if groupBy is active, those keys genuinely aren't in
-        // the row data, so the flags below must agree or the template
-        // would try to read a key that was never set.
-        $grouped = $this->groupBy !== 'none';
-        $account = $grouped ? null : $this->filteredAccount();
-        $foreignAccount = $grouped ? null : $this->foreignAccountFilter();
+        return $this->inDocumentLanguage(function () {
+            // The PDF export stays ungrouped (flat rows; extra 'group' keys are
+            // ignored by the template) — grouping is an on-screen + CSV/XLSX
+            // concern. It still inherits exportRows()'s own grouped-vs-not gate
+            // on the balance columns though, since it consumes exportRows()
+            // directly: if groupBy is active, those keys genuinely aren't in
+            // the row data, so the flags below must agree or the template
+            // would try to read a key that was never set.
+            $grouped = $this->groupBy !== 'none';
+            $account = $grouped ? null : $this->filteredAccount();
+            $foreignAccount = $grouped ? null : $this->foreignAccountFilter();
 
-        return app(PdfExporter::class)->download('pdf.reports.transactions', [
-            'company' => $this->company,
-            'rows' => iterator_to_array($this->exportRows()),
-            'title' => $this->effectiveTitle('Transactions'),
-            'period' => $this->startDate.' to '.$this->endDate,
-            'context' => $this->exportContext(),
-            'foreignCurrency' => $foreignAccount?->currency_code,
-            'showBalance' => $account !== null,
-            'openingBalance' => $account !== null ? $this->openingHomeBalanceCents() : null,
-            'closingBalance' => $account !== null ? $this->closingHomeBalanceCents() : null,
-            'openingForeignBalance' => $foreignAccount !== null ? $this->openingForeignBalanceCents() : null,
-            'closingForeignBalance' => $foreignAccount !== null ? $this->closingForeignBalanceCents() : null,
-        ], $this->exportFilename('pdf'));
+            return app(PdfExporter::class)->download('pdf.reports.transactions', [
+                'company' => $this->company,
+                'rows' => iterator_to_array($this->exportRows()),
+                'title' => $this->effectiveTitle(__('Transactions')),
+                'period' => $this->startDate.' '.__('to').' '.$this->endDate,
+                'context' => $this->exportContext(),
+                'foreignCurrency' => $foreignAccount?->currency_code,
+                'showBalance' => $account !== null,
+                'openingBalance' => $account !== null ? $this->openingHomeBalanceCents() : null,
+                'closingBalance' => $account !== null ? $this->closingHomeBalanceCents() : null,
+                'openingForeignBalance' => $foreignAccount !== null ? $this->openingForeignBalanceCents() : null,
+                'closingForeignBalance' => $foreignAccount !== null ? $this->closingForeignBalanceCents() : null,
+            ], $this->exportFilename('pdf'));
+        });
     }
 
     /** Account/contact filter summary shown in export headers, or null when unfiltered. */

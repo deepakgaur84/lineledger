@@ -203,6 +203,7 @@ new #[Title('Employees')] class extends Component {
 
         $balanceSelect = DB::table('journal_lines as jl')
             ->join('journal_entries as je', 'je.id', '=', 'jl.journal_entry_id')
+            ->where('je.company_id', $this->company->id)
             ->whereColumn('jl.contact_id', 'contacts.id')
             ->where('je.is_posted', true)
             // No employeeReimbursementsPayable account yet (e.g. the

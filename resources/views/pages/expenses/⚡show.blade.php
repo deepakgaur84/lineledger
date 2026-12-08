@@ -109,6 +109,7 @@ new #[Title('Expense')] class extends Component {
      * Fork: a draft that was never posted can be thrown away (posted ones are voided).
      */
     #[GuardsEditLock]
+    #[Requires(null, PermissionAction::Delete)]
     public function deleteDraft(): void
     {
         if ($this->expense->journal_entry_id || $this->expense->status !== ExpenseStatus::Draft) {
