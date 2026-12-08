@@ -9,7 +9,6 @@ use App\Models\Expense;
 use App\Models\JournalLine;
 use App\Models\User;
 use App\Services\Posting\ExpensePoster;
-use App\Support\Contacts\ContactLinkResolver;
 use Carbon\CarbonImmutable;
 use Livewire\Livewire;
 
@@ -62,18 +61,10 @@ it('keeps the operator memo after the payee', function () {
     expect(implode(' | ', $memos))->toContain('Corner Cafe — team lunch');
 });
 
-it('links the payee to its contact', function () {
+it('shows the payee as plain text, not a link, even when there is a contact', function () {
     $contact = Contact::factory()->create(['display_name' => 'Corner Cafe', 'is_vendor' => true]);
     $expense = ($this->expenseFor)('Corner Cafe', 2350);
     $expense->forceFill(['payee_contact_id' => $contact->id])->save();
-
-    ($this->register)()
-        ->assertSeeHtml('data-test="register-payee-link"')
-        ->assertSeeHtml(app(ContactLinkResolver::class)->urlFor($contact, $this->company));
-});
-
-it('shows the payee as plain text when there is no contact', function () {
-    ($this->expenseFor)('Corner Cafe', 2350);
 
     ($this->register)()->assertSee('Corner Cafe')->assertDontSeeHtml('data-test="register-payee-link"');
 });
