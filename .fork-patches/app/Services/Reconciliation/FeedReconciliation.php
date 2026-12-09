@@ -10,6 +10,7 @@ use App\Models\BankStatementLine;
 use App\Models\Company;
 use App\Models\JournalLine;
 use App\Services\Banking\AccountCurrencyAmounts;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -142,6 +143,7 @@ final class FeedReconciliation
             ->orderByDesc('id')
             ->first();
 
+        $anchor = $this->anchor($account);
         $statement = $latest?->balance_cents !== null ? (int) $latest->balance_cents : null;
         $waitingSum = (int) $waiting->sum('amount_cents');
         $excludedSum = (int) $excluded->sum('amount_cents');
@@ -158,8 +160,8 @@ final class FeedReconciliation
             'excluded_count' => (clone $excluded)->count(),
             // statement = books − outstanding + waiting + excluded
             'difference_cents' => $statement === null ? null : $statement - ($books - $outstanding + $waitingSum + $excludedSum),
-            'can_reconcile' => $this->anchor($account) !== null,
-            'anchor_date' => $this->anchor($account)?->txn_date?->toDateString(),
+            'can_reconcile' => $anchor !== null,
+            'anchor_date' => $anchor !== null ? $this->day($anchor) : null,
         ];
     }
 
@@ -182,14 +184,14 @@ final class FeedReconciliation
 
             $rec = $this->running($account);
             $after = $this->doneBookLines($account->company, $account->id)
-                ->where(fn ($q) => $q->where('x.txn_date', '>', $anchor->txn_date->toDateString())
-                    ->orWhere(fn ($w) => $w->where('x.txn_date', $anchor->txn_date->toDateString())->where('x.line_id', '>', $anchor->id)))
+                ->where(fn ($q) => $q->where('x.txn_date', '>', $this->day($anchor))
+                    ->orWhere(fn ($w) => $w->where('x.txn_date', $this->day($anchor))->where('x.line_id', '>', $anchor->id)))
                 ->pluck('x.id')
                 ->map(fn ($id) => (int) $id)
                 ->all();
 
             $rec->forceFill([
-                'statement_date' => $anchor->txn_date->toDateString(),
+                'statement_date' => $this->day($anchor),
                 'ending_balance_cents' => (int) $anchor->balance_cents,
                 'marked_line_ids' => array_values(array_diff($rec->markedLineIds(), $after)),
             ])->save();
@@ -198,7 +200,7 @@ final class FeedReconciliation
                 return $this->reconciliations->complete($rec, auth()->user());
             } catch (ReconciliationOutOfBalanceException $e) {
                 throw new RuntimeException(__('The books and the bank disagree as at :date: :detail Mark any entries the bank will never show (such as an opening balance) as reconciled, or add what is missing.', [
-                    'date' => $anchor->txn_date->toDateString(),
+                    'date' => $this->day($anchor),
                     'detail' => $e->getMessage(),
                 ]));
             }
@@ -236,6 +238,11 @@ final class FeedReconciliation
             ->get();
     }
 
+    private function day(BankStatementLine $line): string
+    {
+        return CarbonImmutable::parse($line->txn_date)->toDateString();
+    }
+
     /**
      * The newest feed line with a running balance that sits before every line
      * still waiting for review.
@@ -254,8 +261,8 @@ final class FeedReconciliation
             ->where('account_id', $account->id)
             ->whereIn('match_status', self::DONE)
             ->whereNotNull('balance_cents')
-            ->when($first !== null, fn ($q) => $q->where(fn ($w) => $w->where('txn_date', '<', $first->txn_date->toDateString())
-                ->orWhere(fn ($x) => $x->where('txn_date', $first->txn_date->toDateString())->where('id', '<', $first->id))))
+            ->when($first !== null, fn ($q) => $q->where(fn ($w) => $w->where('txn_date', '<', $this->day($first))
+                ->orWhere(fn ($x) => $x->where('txn_date', $this->day($first))->where('id', '<', $first->id))))
             ->orderByDesc('txn_date')
             ->orderByDesc('id')
             ->first();

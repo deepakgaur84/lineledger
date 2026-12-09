@@ -1814,7 +1814,9 @@ new #[Title('For Review')] class extends Component {
     @if ($this->reconciliation !== [])
         <div class="mb-4 space-y-2" data-test="reconciliation-status">
             @foreach ($this->reconciliation as $rs)
-                @php($diff = $rs['difference_cents'])
+                @php
+                    $diff = $rs['difference_cents'];
+                @endphp
                 <div class="rounded-lg border border-border p-3 text-sm" data-test="reconciliation-account">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div class="font-medium">{{ $rs['account']->code }} — {{ $rs['account']->displayName() }}</div>
