@@ -71,12 +71,12 @@ beforeEach(function () {
         'created_journal_entry_id' => null,
     ]);
 
-    $this->page = fn () => Livewire::test('pages::banking.review', ['company' => $this->company]);
+    $this->page = fn () => Livewire::test('pages::banking.register', ['company' => $this->company])->set('account_id', $this->bank->id);
 });
 
 afterEach(fn () => app()->forgetInstance('current_company'));
 
-it('ticks a matched feed line into the running reconciliation when For Review opens', function () {
+it('ticks a matched feed line into the running reconciliation when the bank register opens', function () {
     $book = ($this->deposit)('JE-1', 10000, '2026-06-10');
     ($this->feedLine)(10000, '2026-06-10', 10000, $book->id);
 

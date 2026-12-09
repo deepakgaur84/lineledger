@@ -1,6 +1,9 @@
 <?php
 
 use App\Enums\AccountSubtype;
+use App\Enums\Activity;
+use App\Enums\PermissionAction;
+use App\Livewire\Attributes\Requires;
 use App\Models\Account;
 use App\Models\BankStatementLine;
 use App\Models\Company;
@@ -8,6 +11,7 @@ use App\Models\Expense;
 use App\Models\JournalEntry;
 use App\Models\JournalLine;
 use App\Services\Banking\AccountCurrencyAmounts;
+use App\Services\Reconciliation\FeedReconciliation;
 use App\Support\Access\CurrentViewer;
 use App\Support\Access\PayrollDetail;
 use App\Support\Access\PermissionSet;
@@ -15,6 +19,8 @@ use App\Support\Banking\LastBankAccount;
 use App\Support\Contacts\ContactLinkResolver;
 use App\Support\Money;
 use App\Support\Preferences\UserPreferences;
+use Flux\Flux;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
@@ -47,6 +53,9 @@ new #[Title('Bank register')] class extends Component {
     public string $sortDir = 'desc';
 
     public ?int $account_id = null;
+
+    /** Fork: the account whose outstanding book entries are open in the "Mark as reconciled" list. */
+    public ?int $outstandingAccountId = null;
 
     /** Fork: free-text search over description, entry number and amount. */
     #[Url(as: 'q')]
@@ -99,6 +108,103 @@ new #[Title('Bank register')] class extends Component {
         unset($this->account);
         LastBankAccount::remember($this->company, $this->account_id);
         $this->resetPage();
+    }
+
+    /**
+     * Fork: the Xero-style reconciliation picture for each feed account in view.
+     * Opening it first ticks every matched / added line into the account's running
+     * reconciliation, so For Review is itself the reconciliation.
+     *
+     * @return list<array<string, mixed>>
+     */
+    #[Computed]
+    public function reconciliation(): array
+    {
+        $service = app(FeedReconciliation::class);
+        $ids = array_values(array_intersect($service->feedAccountIds(), [(int) $this->account_id]));
+
+        if ($ids === []) {
+            return [];
+        }
+
+        if (auth()->user()?->permissions($this->company)->allows(Activity::Banking, PermissionAction::Modify)) {
+            try {
+                $service->sync($this->company, (int) $this->account_id);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return array_map(fn (int $id): array => $service->status($this->companyAccount($id) ?? abort(404)), $ids);
+    }
+
+    #[Requires(null, PermissionAction::Modify)]
+    public function reconcileAccount(int $accountId): void
+    {
+        $account = $this->companyAccount($accountId) ?? abort(404);
+
+        try {
+            $rec = app(FeedReconciliation::class)->reconcileUpTo($account);
+            Flux::toast(variant: 'success', text: __('Reconciled up to :date.', ['date' => $rec->statement_date->toDateString()]));
+        } catch (\Throwable $e) {
+            Flux::toast(variant: 'danger', text: $e->getMessage());
+        }
+
+        unset($this->reconciliation);
+    }
+
+    public function openOutstanding(int $accountId): void
+    {
+        $this->outstandingAccountId = ($this->companyAccount($accountId) ?? abort(404))->id;
+        Flux::modal('outstanding-entries')->show();
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, \App\Models\JournalLine>
+     */
+    #[Computed]
+    public function outstandingEntries(): Collection
+    {
+        $account = $this->outstandingAccountId ? $this->companyAccount($this->outstandingAccountId) : null;
+
+        return $account === null ? collect() : app(FeedReconciliation::class)->outstanding($account);
+    }
+
+    #[Requires(null, PermissionAction::Modify)]
+    public function markReconciled(int $journalLineId): void
+    {
+        $account = $this->outstandingAccountId ? $this->companyAccount($this->outstandingAccountId) : null;
+
+        if ($account === null) {
+            return;
+        }
+
+        try {
+            app(FeedReconciliation::class)->mark($account, $journalLineId);
+        } catch (\Throwable $e) {
+            Flux::toast(variant: 'danger', text: $e->getMessage());
+        }
+
+        unset($this->outstandingEntries, $this->reconciliation);
+    }
+
+    #[Requires(null, PermissionAction::Modify)]
+    public function markAllReconciled(): void
+    {
+        $account = $this->outstandingAccountId ? $this->companyAccount($this->outstandingAccountId) : null;
+
+        if ($account === null) {
+            return;
+        }
+
+        $service = app(FeedReconciliation::class);
+
+        foreach ($service->outstanding($account, 1000) as $line) {
+            $service->mark($account, (int) $line->id);
+        }
+
+        unset($this->outstandingEntries, $this->reconciliation);
+        Flux::toast(variant: 'success', text: __('Marked as reconciled.'));
     }
 
     public function sortBy(string $field): void
@@ -617,6 +723,50 @@ new #[Title('Bank register')] class extends Component {
         </div>
     </div>
 
+    @if ($this->reconciliation !== [])
+        <div class="mb-4 space-y-2" data-test="reconciliation-status">
+            @foreach ($this->reconciliation as $rs)
+                @php
+                    $diff = $rs['difference_cents'];
+                @endphp
+                <div class="rounded-lg border border-border p-3 text-sm" data-test="reconciliation-account">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="font-medium">{{ $rs['account']->code }} — {{ $rs['account']->displayName() }}</div>
+                        <div class="flex items-center gap-2">
+                            <flux:button size="xs" variant="ghost" wire:click="openOutstanding({{ $rs['account']->id }})" data-test="reconciliation-outstanding">{{ __('Outstanding entries (:n)', ['n' => $rs['outstanding_count']]) }}</flux:button>
+                            @if ($diff === 0 && $rs['outstanding_count'] === 0 && $rs['waiting_count'] === 0)
+                                <flux:badge color="green" size="sm" data-test="reconciled-badge">{{ __('Reconciled') }}</flux:badge>
+                            @else
+                                @callable($this, 'reconcileAccount')
+                                <flux:button size="xs" variant="primary" wire:click="reconcileAccount({{ $rs['account']->id }})" :disabled="! $rs['can_reconcile']" data-test="reconcile-up-to-here">
+                                    {{ $rs['anchor_date'] ? __('Reconcile up to :date', ['date' => $rs['anchor_date']]) : __('Reconcile') }}
+                                </flux:button>
+                                @endcallable
+                            @endif
+                        </div>
+                    </div>
+                    <div class="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-xs md:grid-cols-5">
+                        <div><span class="block font-sans text-muted-foreground">{{ __('Statement balance') }}</span>{{ $rs['statement_cents'] === null ? '—' : number_format($rs['statement_cents'] / 100, 2) }}</div>
+                        <div><span class="block font-sans text-muted-foreground">{{ __('Balance in books') }}</span>{{ number_format($rs['books_cents'] / 100, 2) }}</div>
+                        <div><span class="block font-sans text-muted-foreground">{{ __('Outstanding entries') }}</span>{{ number_format($rs['outstanding_cents'] / 100, 2) }}</div>
+                        <div><span class="block font-sans text-muted-foreground">{{ __('Waiting for review') }} ({{ $rs['waiting_count'] }})</span>{{ number_format($rs['waiting_cents'] / 100, 2) }}</div>
+                        <div>
+                            <span class="block font-sans text-muted-foreground">{{ __('Unexplained') }}</span>
+                            @if ($diff === null)
+                                —
+                            @else
+                                <span class="{{ $diff === 0 ? 'text-green-600 dark:text-green-500' : 'text-red-600 dark:text-red-500' }}" data-test="reconciliation-difference">{{ number_format($diff / 100, 2) }}</span>
+                            @endif
+                        </div>
+                    </div>
+                    @if ($rs['excluded_count'] > 0)
+                        <div class="mt-1 text-xs text-muted-foreground">{{ __(':n excluded transaction(s) are not counted here — fine when your books already hold them under another entry.', ['n' => $rs['excluded_count']]) }}</div>
+                    @endif
+                </div>
+            @endforeach
+        </div>
+    @endif
+
     <div class="mb-4 flex flex-wrap items-end gap-3">
         <flux:input wire:model.live.debounce.400ms="search" type="search" icon="magnifying-glass" :placeholder="__('Search description, entry #, amount…')" class="min-w-[280px] flex-1" data-test="register-search" />
         <flux:input wire:model.live="dateFrom" type="date" :label="__('From')" data-test="register-date-from" />
@@ -698,4 +848,37 @@ new #[Title('Bank register')] class extends Component {
     </div>
 
     <div class="mt-4">{{ $this->lines->links() }}</div>
+
+    <flux:modal name="outstanding-entries" class="md:w-[760px]" data-test="outstanding-modal">
+        <div class="space-y-4">
+            <flux:heading size="lg">{{ __('Outstanding entries') }}</flux:heading>
+            <flux:subheading>{{ __('Entries in your books the bank has not shown yet. Mark ones the bank will never show — an opening balance, history from before the feed — as reconciled so the balances can agree.') }}</flux:subheading>
+            <div class="max-h-[24rem] overflow-y-auto rounded-lg border border-border">
+                <table class="w-full text-sm">
+                    <tbody class="divide-y divide-border">
+                        @forelse ($this->outstandingEntries as $entryLine)
+                            <tr data-test="outstanding-row">
+                                <td class="whitespace-nowrap px-3 py-2">{{ \Illuminate\Support\Carbon::parse($entryLine->entry_date)->toDateString() }}</td>
+                                <td class="px-3 py-2 text-muted-foreground">{{ $entryLine->journalEntry?->entry_no }} {{ $entryLine->memo }}</td>
+                                <td class="px-3 py-2 text-right font-mono">{{ number_format(($entryLine->debit_cents - $entryLine->credit_cents) / 100, 2) }}</td>
+                                <td class="px-3 py-2 text-right">
+                                    @callable($this, 'markReconciled')
+                                    <flux:button size="xs" variant="ghost" wire:click="markReconciled({{ $entryLine->id }})" data-test="mark-reconciled">{{ __('Mark as reconciled') }}</flux:button>
+                                    @endcallable
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td class="px-3 py-6 text-center text-muted-foreground">{{ __('Nothing outstanding.') }}</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            @callable($this, 'markAllReconciled')
+            <div class="flex justify-end">
+                <flux:button size="sm" variant="ghost" wire:click="markAllReconciled" wire:confirm="{{ __('Mark every listed entry as reconciled?') }}" data-test="mark-all-reconciled">{{ __('Mark all as reconciled') }}</flux:button>
+            </div>
+            @endcallable
+        </div>
+    </flux:modal>
+
 </section>
