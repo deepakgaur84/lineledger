@@ -178,7 +178,7 @@ class StatementLineRematcher
                 'id' => (int) $row->id,
                 'date' => CarbonImmutable::parse($row->entry_date),
                 'entry_id' => (int) $row->journal_entry_id,
-                'entry_no' => (string) ($row->journalEntry?->entry_no ?? ''),
+                'entry_no' => (string) $row->journalEntry->entry_no,
                 'memo' => $row->memo,
             ];
         }
