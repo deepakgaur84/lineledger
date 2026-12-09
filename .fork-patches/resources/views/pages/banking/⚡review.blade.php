@@ -29,6 +29,7 @@ use App\Models\Invoice;
 use App\Services\Banking\Import\BankRuleEngine;
 use App\Services\Banking\Import\OpenBillMatcher;
 use App\Services\Banking\Import\OpenInvoiceMatcher;
+use App\Services\Banking\Import\StatementLineRematcher;
 use App\Services\Banking\TransferPairMatcher;
 use App\Services\Classification\CategorySuggester;
 use App\Services\EditLocks\EditLockManager;
@@ -89,6 +90,9 @@ new #[Title('For Review')] class extends Component {
     // Split modal.
     public ?int $splittingLineId = null;
 
+    /** Fork: the waiting line whose "Match existing entry" picker is open. */
+    public ?int $matchingLineId = null;
+
     public int $splitTargetCents = 0;
 
     /** @var array<int, array{account_id: ?int, amount: string, tax_code_ids: array<int, int|string>}> */
@@ -97,6 +101,72 @@ new #[Title('For Review')] class extends Component {
     public function mount(Company $company): void
     {
         $this->company = $company;
+
+        // Fork: an entry keyed in after its bank line arrived was never offered to
+        // it (matching only ran at import). Quietly pair the unambiguous ones — one
+        // waiting line, one candidate within the date window — whenever the page opens.
+        if (auth()->user()?->permissions($company)->allows(Activity::Banking, PermissionAction::Modify)) {
+            try {
+                app(StatementLineRematcher::class)->autoMatch();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+    }
+
+    /**
+     * Fork: posted, uncleared entries on the line's bank account for the same
+     * amount — what the "Match existing entry" picker offers.
+     *
+     * @return list<array{id: int, date: string, days: int, entry_id: int, entry_no: string, memo: ?string}>
+     */
+    #[Computed]
+    public function matchCandidates(): array
+    {
+        $line = $this->matchingLineId ? $this->lineForReview($this->matchingLineId) : null;
+
+        return $line === null ? [] : app(StatementLineRematcher::class)->candidatesFor($line);
+    }
+
+    public function openMatch(int $lineId): void
+    {
+        if ($this->lineForReview($lineId) === null) {
+            return;
+        }
+
+        $this->matchingLineId = $lineId;
+        unset($this->matchCandidates);
+
+        Flux::modal('match-line')->show();
+    }
+
+    #[Requires(null, PermissionAction::Modify)]
+    public function confirmMatch(int $journalLineId): void
+    {
+        $line = $this->matchingLineId ? $this->lineForReview($this->matchingLineId) : null;
+
+        if ($line === null) {
+            return;
+        }
+
+        try {
+            app(StatementLineRematcher::class)->match($line, $journalLineId);
+        } catch (\Throwable $e) {
+            Flux::toast(variant: 'danger', text: $e->getMessage());
+
+            return;
+        }
+
+        $this->matchingLineId = null;
+        unset($this->rows, $this->totalRows, $this->matchCandidates);
+        Flux::modal('match-line')->close();
+        Flux::toast(variant: 'success', text: __('Matched — it will be ticked off at your next reconciliation.'));
+    }
+
+    public function cancelMatch(): void
+    {
+        $this->matchingLineId = null;
+        unset($this->matchCandidates);
     }
 
     /**
@@ -1745,6 +1815,9 @@ new #[Title('For Review')] class extends Component {
                                     @endif
                                     <flux:button size="xs" variant="primary" wire:click="accept({{ $line->id }})" wire:loading.attr="disabled" wire:target="accept({{ $line->id }})" data-test="review-accept">{{ $suggested ? __('Confirm') : __('Accept') }}</flux:button>
                                     <flux:button size="xs" variant="ghost" wire:click="openSplit({{ $line->id }})" data-test="review-split">{{ __('Split') }}</flux:button>
+                                    @callable($this, 'confirmMatch')
+                                    <flux:button size="xs" variant="ghost" wire:click="openMatch({{ $line->id }})" data-test="review-match">{{ __('Match') }}</flux:button>
+                                    @endcallable
                                     @callable($this, 'exclude')
                                     <flux:button size="xs" variant="ghost" wire:click="exclude({{ $line->id }})" data-test="review-exclude">{{ __('Exclude') }}</flux:button>
                                     @endcallable
@@ -1771,6 +1844,38 @@ new #[Title('For Review')] class extends Component {
     <x-account-combo.options key="categories" :options="$this->categoryOptions" />
 
     {{-- Split modal --}}
+    <flux:modal name="match-line" class="md:w-[640px]" wire:close="cancelMatch" data-test="match-line-modal">
+        @php($matchLine = $matchingLineId ? $this->rows->firstWhere('id', $matchingLineId) : null)
+        <div class="space-y-4">
+            <flux:heading size="lg">{{ __('Match to an existing entry') }}</flux:heading>
+            <flux:subheading>
+                @if ($matchLine)
+                    {{ __(':description — :date. Pick the entry you already recorded for it; the transaction then leaves this list.', ['description' => $matchLine->description, 'date' => $matchLine->txn_date->toDateString()]) }}
+                @endif
+            </flux:subheading>
+
+            @forelse ($this->matchCandidates as $candidate)
+                <div class="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-700" data-test="match-candidate">
+                    <div class="min-w-0 text-sm">
+                        <div class="font-medium">{{ $candidate['entry_no'] }} · {{ $candidate['date'] }}
+                            <span class="text-muted-foreground">
+                                @if ($candidate['days'] === 0)
+                                    {{ __('same day') }}
+                                @else
+                                    {{ trans_choice(':n day apart|:n days apart', $candidate['days'], ['n' => $candidate['days']]) }}
+                                @endif
+                            </span>
+                        </div>
+                        <div class="truncate text-muted-foreground">{{ $candidate['memo'] }}</div>
+                    </div>
+                    <flux:button size="sm" variant="primary" wire:click="confirmMatch({{ $candidate['id'] }})" data-test="match-confirm">{{ __('Match') }}</flux:button>
+                </div>
+            @empty
+                <p class="text-sm text-muted-foreground" data-test="match-none">{{ __('No unreconciled entries on this account for this amount. Record the expense first, or use Accept to add it from here.') }}</p>
+            @endforelse
+        </div>
+    </flux:modal>
+
     <flux:modal name="split-line" class="md:w-[760px]" wire:close="cancelSplit">
         @php($splitSum = collect($splits)->sum(fn ($s) => Money::tryFromString((string) $s['amount'])?->cents ?? 0))
         @php($splitLine = $splittingLineId ? $this->rows->firstWhere('id', $splittingLineId) : null)
