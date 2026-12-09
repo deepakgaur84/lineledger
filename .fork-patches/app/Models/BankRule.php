@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * expense to that vendor).
  *
  * @property BankRuleMatchType $match_type
+ * @property list<array{account_id: int, percent: float|int}>|null $action_splits
  */
 #[Fillable([
     'company_id', 'name', 'match_type', 'match_pattern', 'action_account_id', 'action_contact_id', 'action_splits', 'is_active', 'priority',
@@ -51,7 +52,7 @@ class BankRule extends Model
      */
     public function splitPartsFor(int $amountCents): ?array
     {
-        $splits = array_values((array) ($this->action_splits ?? []));
+        $splits = $this->action_splits ?? [];
 
         if (count($splits) < 2) {
             return null;
