@@ -807,6 +807,10 @@ final class RowTransformer
         'bank_statement_lines' => [
             ['column' => 'suggested_bill_allocations', 'path' => '*.bill_id', 'table' => 'bills'],
         ],
+        // Fork: the accounts a bank rule splits a matching line across.
+        'bank_rules' => [
+            ['column' => 'action_splits', 'path' => '*.account_id', 'table' => 'accounts'],
+        ],
         'payroll_slip_filing_lines' => [
             // The slip's own copy of the employee, alongside the contact_id column.
             ['column' => 'data', 'path' => 'contact_id', 'table' => 'contacts'],

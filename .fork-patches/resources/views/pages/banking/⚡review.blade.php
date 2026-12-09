@@ -1307,6 +1307,12 @@ new #[Title('For Review')] class extends Component {
 
         $this->createPendingLineContact($lineId);
 
+        // Fork: a line a split rule categorized is added as that split (e.g. interest
+        // income plus a negative tax-withheld part) unless the person picked another category.
+        if (empty($this->categories[$lineId]) && $this->acceptRuleSplit($line)) {
+            return;
+        }
+
         $accountId = $this->categories[$lineId] ?? $line->suggested_account_id;
         $billRaw = $this->lineBill[$lineId] ?? ($line->suggested_bill_id ?? ($line->suggestedBillAllocations() !== [] ? 'allocations' : null));
         $allocations = $billRaw === 'allocations' ? $line->suggestedBillAllocations() : [];
@@ -1344,6 +1350,50 @@ new #[Title('For Review')] class extends Component {
         } catch (\Throwable $e) {
             Flux::toast(variant: 'danger', text: $e->getMessage());
         }
+    }
+
+    /**
+     * Fork: the matching split rule's parts for a line categorized by a rule.
+     *
+     * @return list<array{account_id: int, amount_cents: int}>|null
+     */
+    private function ruleSplitParts(BankStatementLine $line): ?array
+    {
+        if ($line->suggestion_source !== StatementSuggestionSource::Rule) {
+            return null;
+        }
+
+        $rule = app(BankRuleEngine::class)->firstMatchingFor((int) $this->company->id, $line->description);
+
+        return $rule?->splitPartsFor((int) $line->amount_cents);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    #[Computed]
+    public function accountLabels(): array
+    {
+        return Account::query()->get(['id', 'code', 'name'])->mapWithKeys(fn (Account $a) => [$a->id => $a->code.' '.$a->displayName()])->all();
+    }
+
+    private function acceptRuleSplit(BankStatementLine $line): bool
+    {
+        $parts = $this->ruleSplitParts($line);
+
+        if ($parts === null) {
+            return false;
+        }
+
+        try {
+            app(SplitStatementLine::class)->handle($line, $parts, $this->lineContactId($line));
+            unset($this->rows, $this->totalRows);
+            Flux::toast(variant: 'success', text: __('Split added to your books.'));
+        } catch (PostingValidationException $e) {
+            Flux::toast(variant: 'danger', text: $e->getMessage());
+        }
+
+        return true;
     }
 
     #[Requires(null, PermissionAction::Modify)]
@@ -1714,6 +1764,14 @@ new #[Title('For Review')] class extends Component {
                         </td>
                         <td class="px-3 py-2 align-top">
                             <x-account-combo model="categories.{{ $line->id }}" options="categories" :live="false" size="sm" class="min-w-[180px]" :placeholder="$categoryPlaceholder" data-test="review-category" />
+                            @if ($line->suggestion_source === \App\Enums\StatementSuggestionSource::Rule && empty($categories[$line->id]) && ($ruleParts = $coveringRule?->splitPartsFor((int) $line->amount_cents)))
+                                <div class="mt-1 text-xs text-muted-foreground" data-test="review-rule-split">
+                                    {{ __('Split by rule') }}:
+                                    @foreach ($ruleParts as $part)
+                                        <span class="font-mono">{{ $this->accountLabels[$part['account_id']] ?? '#'.$part['account_id'] }} {{ number_format($part['amount_cents'] / 100, 2) }}</span>@if (! $loop->last), @endif
+                                    @endforeach
+                                </div>
+                            @endif
                             @if ($line->isOutflow() && ! $showExcluded)
                                 @php($taxIds = array_values(array_filter($this->lineTaxIds($line))))
                                 <flux:dropdown class="mt-1">

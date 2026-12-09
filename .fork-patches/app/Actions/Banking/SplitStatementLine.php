@@ -78,8 +78,24 @@ final class SplitStatementLine
             throw new PostingValidationException(__('Split amounts must add up to the transaction total.'));
         }
 
-        if (array_filter($splits, fn (array $s): bool => (int) $s['amount_cents'] <= 0) !== []) {
-            throw new PostingValidationException(__('Each split amount must be greater than zero.'));
+        if (array_filter($splits, fn (array $s): bool => (int) $s['amount_cents'] === 0) !== []) {
+            throw new PostingValidationException(__('Each split amount must not be zero.'));
+        }
+
+        // Fork: money coming in may carry a negative category part (a deduction —
+        // e.g. interest paid net of withholding tax: 6.54 income, -2.18 tax), so
+        // the parts still add up to what the bank paid. Money out, invoices and
+        // bills keep to positive amounts.
+        $negativeParts = array_filter($splits, fn (array $s): bool => (int) $s['amount_cents'] < 0);
+
+        if ($negativeParts !== []) {
+            if ((int) $line->amount_cents < 0) {
+                throw new PostingValidationException(__('Each split amount must be greater than zero.'));
+            }
+
+            if (array_filter($negativeParts, fn (array $s): bool => ! empty($s['invoice_id']) || ! empty($s['bill_id'])) !== []) {
+                throw new PostingValidationException(__('An invoice or bill part must be greater than zero.'));
+            }
         }
 
         $invoiceParts = array_filter($splits, fn (array $s): bool => ! empty($s['invoice_id']));

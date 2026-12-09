@@ -31,6 +31,12 @@ new #[Title('Bank rules')] class extends Component {
 
     public ?int $f_action_contact_id = null;
 
+    /** Fork: split a matching line across several accounts, each a % of the amount. */
+    public bool $f_split = false;
+
+    /** @var list<array{account_id: int|string|null, percent: string}> */
+    public array $f_splits = [];
+
     public string $f_priority = '0';
 
     public bool $f_is_active = true;
@@ -43,7 +49,7 @@ new #[Title('Bank rules')] class extends Component {
     public function openCreate(): void
     {
         $this->releaseEditLock();
-        $this->reset(['editingId', 'f_name', 'f_match_type', 'f_match_pattern', 'f_action_account_id', 'f_action_contact_id', 'f_priority', 'f_is_active']);
+        $this->reset(['editingId', 'f_name', 'f_match_type', 'f_match_pattern', 'f_action_account_id', 'f_action_contact_id', 'f_split', 'f_splits', 'f_priority', 'f_is_active']);
         $this->f_match_type = 'contains';
         $this->f_priority = '0';
         $this->f_is_active = true;
@@ -64,9 +70,45 @@ new #[Title('Bank rules')] class extends Component {
         $this->f_match_pattern = $r->match_pattern;
         $this->f_action_account_id = $r->action_account_id;
         $this->f_action_contact_id = $r->action_contact_id;
+        $this->f_split = count((array) $r->action_splits) >= 2;
+        $this->f_splits = $this->f_split
+            ? array_map(fn (array $s): array => ['account_id' => (int) $s['account_id'], 'percent' => rtrim(rtrim(number_format((float) $s['percent'], 2, '.', ''), '0'), '.')], array_values((array) $r->action_splits))
+            : [];
         $this->f_priority = (string) $r->priority;
         $this->f_is_active = $r->is_active;
         Flux::modal('bank-rule-form')->show();
+    }
+
+    public function enableSplit(): void
+    {
+        $this->f_split = true;
+
+        if (count($this->f_splits) < 2) {
+            $this->f_splits = [
+                ['account_id' => $this->f_action_account_id, 'percent' => '100'],
+                ['account_id' => null, 'percent' => ''],
+            ];
+        }
+    }
+
+    public function disableSplit(): void
+    {
+        $this->f_split = false;
+        $this->f_action_account_id = (int) ($this->f_splits[0]['account_id'] ?? 0) ?: $this->f_action_account_id;
+        $this->f_splits = [];
+    }
+
+    public function addSplitLine(): void
+    {
+        $this->f_splits[] = ['account_id' => null, 'percent' => ''];
+    }
+
+    public function removeSplitLine(int $index): void
+    {
+        if (count($this->f_splits) > 2) {
+            unset($this->f_splits[$index]);
+            $this->f_splits = array_values($this->f_splits);
+        }
     }
 
     #[RequiresSave('editingId')]
@@ -80,11 +122,26 @@ new #[Title('Bank rules')] class extends Component {
             'f_name' => ['required', 'string', 'max:255'],
             'f_match_type' => ['required', Rule::enum(BankRuleMatchType::class)],
             'f_match_pattern' => ['required', 'string', 'max:255'],
-            'f_action_account_id' => ['required', 'integer', Rule::exists('accounts', 'id')->where('company_id', $this->company->id)],
+            'f_action_account_id' => [$this->f_split ? 'nullable' : 'required', 'integer', Rule::exists('accounts', 'id')->where('company_id', $this->company->id)],
+            'f_splits' => ['array'],
+            'f_splits.*.account_id' => [Rule::requiredIf($this->f_split), 'nullable', 'integer', Rule::exists('accounts', 'id')->where('company_id', $this->company->id)],
+            'f_splits.*.percent' => [Rule::requiredIf($this->f_split), 'nullable', 'numeric', 'between:-1000,1000', 'not_in:0'],
             'f_action_contact_id' => ['nullable', 'integer', Rule::exists('contacts', 'id')->where('company_id', $this->company->id)],
             'f_priority' => ['nullable', 'integer', 'min:0'],
             'f_is_active' => ['boolean'],
         ]);
+
+        $splits = [];
+
+        if ($this->f_split) {
+            $splits = array_values(array_map(fn (array $s): array => ['account_id' => (int) $s['account_id'], 'percent' => (float) $s['percent']], $validated['f_splits']));
+
+            if (count($splits) < 2 || abs(array_sum(array_column($splits, 'percent')) - 100) > 0.005) {
+                $this->addError('f_splits', __('The percentages must add up to 100%.'));
+
+                return;
+            }
+        }
 
         $editing = $this->editingId ? BankRule::findOrFail($this->editingId) : null;
         abort_if($editing !== null && $editing->company_id !== $this->company->id, 403);
@@ -93,7 +150,8 @@ new #[Title('Bank rules')] class extends Component {
             'name' => $validated['f_name'],
             'match_type' => $validated['f_match_type'],
             'match_pattern' => $validated['f_match_pattern'],
-            'action_account_id' => $validated['f_action_account_id'],
+            'action_account_id' => $splits !== [] ? $splits[0]['account_id'] : $validated['f_action_account_id'],
+            'action_splits' => $splits,
             'action_contact_id' => $validated['f_action_contact_id'] ?? null,
             'priority' => (int) ($validated['f_priority'] ?: 0),
             'is_active' => $validated['f_is_active'],
@@ -135,6 +193,15 @@ new #[Title('Bank rules')] class extends Component {
     public function matchTypeOptions(): array
     {
         return array_map(fn (BankRuleMatchType $t) => ['value' => $t->value, 'label' => $t->label()], BankRuleMatchType::cases());
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    #[Computed]
+    public function accountLabels(): array
+    {
+        return Account::query()->get(['id', 'code', 'name'])->mapWithKeys(fn (Account $a) => [$a->id => "{$a->code} — {$a->displayName()}"])->all();
     }
 
     #[Computed]
@@ -179,7 +246,15 @@ new #[Title('Bank rules')] class extends Component {
                         <td class="px-4 py-2 font-mono">{{ $r->priority }}</td>
                         <td class="px-4 py-2">{{ $r->name }}</td>
                         <td class="px-4 py-2 text-muted-foreground">{{ $r->match_type->label() }} “{{ $r->match_pattern }}”</td>
-                        <td class="px-4 py-2 text-muted-foreground">{{ optional($r->actionAccount)->code }} — {{ optional($r->actionAccount)->name }}</td>
+                        <td class="px-4 py-2 text-muted-foreground" data-test="bank-rule-account-cell">
+                            @if (count((array) $r->action_splits) >= 2)
+                                @foreach ($r->action_splits as $part)
+                                    <div>{{ $this->accountLabels[$part['account_id']] ?? '#'.$part['account_id'] }} · {{ rtrim(rtrim(number_format((float) $part['percent'], 2, '.', ''), '0'), '.') }}%</div>
+                                @endforeach
+                            @else
+                                {{ optional($r->actionAccount)->code }} — {{ optional($r->actionAccount)->name }}
+                            @endif
+                        </td>
                         <td class="px-4 py-2 text-muted-foreground" data-test="bank-rule-vendor">{{ $r->actionContact?->display_name ?? '—' }}</td>
                         <td class="px-4 py-2 text-right">
                             <flux:button variant="ghost" size="sm" icon="pencil" wire:click="openEdit({{ $r->id }})" />
@@ -210,12 +285,42 @@ new #[Title('Bank rules')] class extends Component {
                 <flux:input wire:model="f_match_pattern" :label="__('Pattern')" required data-test="bank-rule-pattern" />
             </div>
 
-            <flux:select wire:model="f_action_account_id" :label="__('Categorize to account')" required data-test="bank-rule-account">
-                <flux:select.option value="">{{ __('— Select —') }}</flux:select.option>
-                @foreach ($this->accountOptions as $a)
-                    <flux:select.option :value="$a->id">{{ $a->code }} — {{ $a->displayName() }}</flux:select.option>
-                @endforeach
-            </flux:select>
+            @if (! $f_split)
+                <flux:select wire:model="f_action_account_id" :label="__('Categorize to account')" required data-test="bank-rule-account">
+                    <flux:select.option value="">{{ __('— Select —') }}</flux:select.option>
+                    @foreach ($this->accountOptions as $a)
+                        <flux:select.option :value="$a->id">{{ $a->code }} — {{ $a->displayName() }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+                <flux:button size="sm" variant="ghost" icon="plus" wire:click="enableSplit" data-test="bank-rule-split-on">{{ __('Split across several accounts') }}</flux:button>
+            @else
+                <div class="space-y-2" data-test="bank-rule-splits">
+                    <flux:heading size="sm">{{ __('Split across accounts') }}</flux:heading>
+                    <flux:text size="sm">{{ __('Each line is a percentage of the bank amount and the lines must add up to 100%. Use a negative percentage for a deduction — e.g. interest paid net of tax: 150% Interest income, −50% Tax withheld.') }}</flux:text>
+                    @foreach ($f_splits as $i => $split)
+                        <div class="grid grid-cols-12 items-center gap-2" wire:key="rule-split-{{ $i }}">
+                            <flux:select wire:model="f_splits.{{ $i }}.account_id" class="col-span-8" data-test="bank-rule-split-account">
+                                <flux:select.option value="">{{ __('— Select —') }}</flux:select.option>
+                                @foreach ($this->accountOptions as $a)
+                                    <flux:select.option :value="$a->id">{{ $a->code }} — {{ $a->displayName() }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                            <flux:input wire:model="f_splits.{{ $i }}.percent" class="col-span-3" inputmode="decimal" placeholder="%" data-test="bank-rule-split-percent" />
+                            <div class="col-span-1 text-right">
+                                @if (count($f_splits) > 2)
+                                    <flux:button size="xs" variant="ghost" icon="x-mark" wire:click="removeSplitLine({{ $i }})" />
+                                @endif
+                            </div>
+                        </div>
+                    @endforeach
+                    <flux:error name="f_splits" />
+                    <div class="flex items-center justify-between">
+                        <flux:button size="sm" variant="ghost" icon="plus" wire:click="addSplitLine">{{ __('Add line') }}</flux:button>
+                        <span class="font-mono text-sm {{ abs(collect($f_splits)->sum(fn ($s) => is_numeric($s['percent'] ?? null) ? (float) $s['percent'] : 0) - 100) < 0.005 ? 'text-green-600 dark:text-green-500' : 'text-muted-foreground' }}" data-test="bank-rule-split-total">{{ __('Total :n%', ['n' => rtrim(rtrim(number_format(collect($f_splits)->sum(fn ($s) => is_numeric($s['percent'] ?? null) ? (float) $s['percent'] : 0), 2, '.', ''), '0'), '.')]) }}</span>
+                    </div>
+                    <flux:button size="sm" variant="ghost" wire:click="disableSplit">{{ __('Use a single account instead') }}</flux:button>
+                </div>
+            @endif
 
             <flux:select wire:model="f_action_contact_id" :label="__('Vendor / contact (optional)')" :description="__('Pre-fills the payee on matching lines, so money out is recorded as an expense to this vendor.')" data-test="bank-rule-contact">
                 <flux:select.option value="">{{ __('— None —') }}</flux:select.option>
