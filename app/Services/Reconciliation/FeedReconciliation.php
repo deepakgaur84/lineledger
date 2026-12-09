@@ -34,7 +34,7 @@ final class FeedReconciliation
 {
     private const DONE = [StatementLineMatchStatus::Matched->value, StatementLineMatchStatus::Created->value];
 
-    private const WAITING = [StatementLineMatchStatus::Unmatched->value, StatementLineMatchStatus::Suggested->value, StatementLineMatchStatus::Ignored->value];
+    private const WAITING = [StatementLineMatchStatus::Unmatched->value, StatementLineMatchStatus::Suggested->value];
 
     public function __construct(private readonly BankReconciliationService $reconciliations) {}
 
@@ -110,7 +110,7 @@ final class FeedReconciliation
      *
      * @return array{
      *     account: Account, statement_cents: ?int, books_cents: int, outstanding_cents: int,
-     *     outstanding_count: int, waiting_cents: int, waiting_count: int, excluded_cents: int,
+     *     outstanding_count: int, waiting_cents: int, waiting_count: int,
      *     excluded_count: int, difference_cents: ?int, can_reconcile: bool, anchor_date: ?string
      * }
      */
@@ -146,7 +146,6 @@ final class FeedReconciliation
         $anchor = $this->anchor($account);
         $statement = $latest?->balance_cents !== null ? (int) $latest->balance_cents : null;
         $waitingSum = (int) $waiting->sum('amount_cents');
-        $excludedSum = (int) $excluded->sum('amount_cents');
 
         return [
             'account' => $account,
@@ -156,10 +155,11 @@ final class FeedReconciliation
             'outstanding_count' => (clone $outstandingQuery)->count(),
             'waiting_cents' => $waitingSum,
             'waiting_count' => (clone $waiting)->count(),
-            'excluded_cents' => $excludedSum,
             'excluded_count' => (clone $excluded)->count(),
-            // statement = books − outstanding + waiting + excluded
-            'difference_cents' => $statement === null ? null : $statement - ($books - $outstanding + $waitingSum + $excludedSum),
+            // statement = books − outstanding + waiting. Excluded lines are left out on
+            // purpose: they are ones the person chose not to book, usually because the
+            // books already hold them under another entry (a transfer, a conversion).
+            'difference_cents' => $statement === null ? null : $statement - ($books - $outstanding + $waitingSum),
             'can_reconcile' => $anchor !== null,
             'anchor_date' => $anchor !== null ? $this->day($anchor) : null,
         ];

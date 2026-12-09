@@ -143,3 +143,13 @@ it('leaves a matched line dated after the cut-off for the next reconciliation', 
     $service->sync($this->company);
     expect(BankReconciliation::query()->inProgress()->firstOrFail()->markedLineIds())->toContain($later->id);
 });
+
+it('does not count excluded lines against the books when the statement already agrees', function () {
+    ($this->deposit)('JE-1', 10000, '2026-06-10');
+    $line = ($this->feedLine)(10000, '2026-06-10', 10000);
+    $line->forceFill(['match_status' => StatementLineMatchStatus::Ignored->value])->save();
+
+    $status = app(FeedReconciliation::class)->status($this->bank);
+
+    expect($status['excluded_count'])->toBe(1)->and($status['difference_cents'])->toBe(0);
+});

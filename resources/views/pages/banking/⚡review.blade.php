@@ -1822,11 +1822,15 @@ new #[Title('For Review')] class extends Component {
                         <div class="font-medium">{{ $rs['account']->code }} — {{ $rs['account']->displayName() }}</div>
                         <div class="flex items-center gap-2">
                             <flux:button size="xs" variant="ghost" wire:click="openOutstanding({{ $rs['account']->id }})" data-test="reconciliation-outstanding">{{ __('Outstanding entries (:n)', ['n' => $rs['outstanding_count']]) }}</flux:button>
-                            @callable($this, 'reconcileAccount')
-                            <flux:button size="xs" variant="primary" wire:click="reconcileAccount({{ $rs['account']->id }})" :disabled="! $rs['can_reconcile']" data-test="reconcile-up-to-here">
-                                {{ $rs['anchor_date'] ? __('Reconcile up to :date', ['date' => $rs['anchor_date']]) : __('Reconcile') }}
-                            </flux:button>
-                            @endcallable
+                            @if ($diff === 0 && $rs['outstanding_count'] === 0 && $rs['waiting_count'] === 0)
+                                <flux:badge color="green" size="sm" data-test="reconciled-badge">{{ __('Reconciled') }}</flux:badge>
+                            @else
+                                @callable($this, 'reconcileAccount')
+                                <flux:button size="xs" variant="primary" wire:click="reconcileAccount({{ $rs['account']->id }})" :disabled="! $rs['can_reconcile']" data-test="reconcile-up-to-here">
+                                    {{ $rs['anchor_date'] ? __('Reconcile up to :date', ['date' => $rs['anchor_date']]) : __('Reconcile') }}
+                                </flux:button>
+                                @endcallable
+                            @endif
                         </div>
                     </div>
                     <div class="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-xs md:grid-cols-5">
@@ -1844,7 +1848,7 @@ new #[Title('For Review')] class extends Component {
                         </div>
                     </div>
                     @if ($rs['excluded_count'] > 0)
-                        <div class="mt-1 text-xs text-muted-foreground">{{ __(':n excluded transaction(s) are counted in the statement balance but not in your books.', ['n' => $rs['excluded_count']]) }}</div>
+                        <div class="mt-1 text-xs text-muted-foreground">{{ __(':n excluded transaction(s) are not counted here — fine when your books already hold them under another entry.', ['n' => $rs['excluded_count']]) }}</div>
                     @endif
                 </div>
             @endforeach
