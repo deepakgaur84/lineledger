@@ -60,11 +60,42 @@ final class DepreciationSchedule
 
         $start = CarbonImmutable::parse($asset->in_service_date->toDateString())->startOfMonth();
 
-        return match ($asset->depreciationMethod()) {
+        $scheduled = match ($asset->depreciationMethod()) {
             DepreciationMethod::StraightLine => self::straightLine($asset, $start),
             DepreciationMethod::DecliningBalance => self::decliningBalance($asset, $start),
             DepreciationMethod::Immediate => self::immediate($asset, $start),
         };
+
+        return self::applyPriorDepreciation($asset, $scheduled);
+    }
+
+    /**
+     * Depreciation recorded before registration covers the earliest months
+     * first, whatever the method: each row keeps its scheduled charge in
+     * cumulative_cents, moves the covered part into prior_cents and leaves only
+     * the rest in amount_cents.
+     *
+     * @param  list<array{period: CarbonImmutable, amount_cents: int, cumulative_cents: int}>  $rows
+     * @return list<array{period: CarbonImmutable, amount_cents: int, prior_cents: int, cumulative_cents: int}>
+     */
+    private static function applyPriorDepreciation(Asset $asset, array $rows): array
+    {
+        $priorLeft = min($asset->netCostCents(), max(0, (int) $asset->prior_depreciation_cents));
+
+        $result = [];
+        foreach ($rows as $row) {
+            $prior = min($row['amount_cents'], $priorLeft);
+            $priorLeft -= $prior;
+
+            $result[] = [
+                'period' => $row['period'],
+                'amount_cents' => $row['amount_cents'] - $prior,
+                'prior_cents' => $prior,
+                'cumulative_cents' => $row['cumulative_cents'],
+            ];
+        }
+
+        return $result;
     }
 
     /**
@@ -81,18 +112,14 @@ final class DepreciationSchedule
 
         $rows = [];
         $cumulative = 0;
-        $priorLeft = min($net, max(0, (int) $asset->prior_depreciation_cents));
 
         for ($month = 1; $month <= $life; $month++) {
-            $scheduled = $month === $life ? $net - $base * ($life - 1) : $base;
-            $prior = min($scheduled, $priorLeft);
-            $priorLeft -= $prior;
-            $cumulative += $scheduled;
+            $amount = $month === $life ? $net - $base * ($life - 1) : $base;
+            $cumulative += $amount;
 
             $rows[] = [
                 'period' => $start->addMonths($month - 1),
-                'amount_cents' => $scheduled - $prior,
-                'prior_cents' => $prior,
+                'amount_cents' => $amount,
                 'cumulative_cents' => $cumulative,
             ];
         }
