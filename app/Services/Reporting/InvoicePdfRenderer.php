@@ -114,6 +114,7 @@ class InvoicePdfRenderer
             'design' => InvoiceDesign::for($style),
             'taxSummary' => $this->taxSummary($invoice),
             'paidHomeTotalCents' => $invoice->paidHomeTotalCents(),
+            'paidReceivedHomeCents' => $invoice->paidReceivedHomeCents(),
         ];
     }
 
