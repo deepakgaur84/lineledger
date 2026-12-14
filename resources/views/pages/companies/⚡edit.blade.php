@@ -121,6 +121,8 @@ new class extends Component
 
     public bool $featuresLocations = false;
 
+    public bool $businessUse = false;
+
     public bool $featuresBudgets = true;
 
     public bool $featuresMembership = false;
@@ -199,6 +201,7 @@ new class extends Component
         $this->bankImportAi = $company->bankImportAiOptedIn();
         $this->agenticWrites = $company->agenticWritesOptedIn();
         $this->allowTransactionDeletion = $company->allowsTransactionDeletion();
+        $this->businessUse = $company->tracksBusinessUse();
         $this->warnDuplicateBillNo = (bool) $company->warn_duplicate_bill_no;
         $this->chequeOffsetX = $company->cheque_offset_x !== null ? (string) $company->cheque_offset_x : '';
         $this->chequeOffsetY = $company->cheque_offset_y !== null ? (string) $company->cheque_offset_y : '';
@@ -283,6 +286,7 @@ new class extends Component
             'featuresRecurringBills' => ['boolean'],
             'featuresClasses' => ['boolean'],
             'featuresLocations' => ['boolean'],
+            'businessUse' => ['boolean'],
             'featuresBudgets' => ['boolean'],
             'featuresMembership' => ['boolean'],
             'featuresFundraising' => ['boolean'],
@@ -432,6 +436,7 @@ new class extends Component
             }
 
             $company->update($attributes);
+            $company->setBusinessUseTracking((bool) ($validated['businessUse'] ?? false));
 
             return $company;
         });
@@ -1141,6 +1146,13 @@ new class extends Component
                                     :label="__('Locations')"
                                     :description="__('Tag transaction lines with a location to slice reports by site.')"
                                     data-test="company-features-locations-input"
+                                />
+
+                                <flux:switch
+                                    wire:model="businessUse"
+                                    :label="__('Business use of expenses')"
+                                    :description="__('For mixed-use costs such as a home phone used 60% for work. Expense accounts get a Business use %, and expenses, bills, cheques and reimbursements keep the full receipt but book only that share, with the sales-tax credits (ITCs) prorated the same way.')"
+                                    data-test="company-features-business-use-input"
                                 />
 
                                 <flux:switch

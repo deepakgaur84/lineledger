@@ -27,6 +27,7 @@ use App\Services\Migration\Importers\ChartOfAccountsImporter;
 use App\Services\Reporting\ReportCalculator;
 use App\Support\Gifi\GifiCatalog;
 use App\Support\Money;
+use App\Support\Tax\BusinessUseShare;
 use App\Support\Access\CurrentViewer;
 use Flux\Flux;
 use Illuminate\Support\Facades\DB;
@@ -218,6 +219,11 @@ new #[Title('Chart of Accounts')] class extends Component {
         // The default tax code only applies to Income / Expense accounts.
         if (! in_array($type, [AccountType::Income, AccountType::Expense], true)) {
             $this->form_default_tax_code_ids = [];
+        }
+
+        // Business use only applies to Expense accounts.
+        if ($type !== AccountType::Expense) {
+            $this->form_business_use_percent = '';
         }
     }
 
@@ -1115,6 +1121,9 @@ new #[Title('Chart of Accounts')] class extends Component {
                                         @endif
                                         @if ($company->mapsGifiCodes() && $account->gifi_code)
                                             <flux:badge color="sky" size="sm" class="ms-2" title="{{ __('GIFI line') }}">{{ __('GIFI') }} {{ $account->gifi_code }}</flux:badge>
+                                        @endif
+                                        @if ($account->business_use_percent !== null && $company->tracksBusinessUse())
+                                            <flux:badge color="amber" size="sm" class="ms-2" title="{{ __('Business use %') }}" data-test="account-business-use-badge">{{ __(':percent% business', ['percent' => BusinessUseShare::label($account->business_use_percent)]) }}</flux:badge>
                                         @endif
                                     </td>
                                     @if ($showSubtypeColumn)

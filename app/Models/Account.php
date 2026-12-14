@@ -33,6 +33,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'default_class_id',
     'default_location_id',
     'default_secondary_tax_code_id',
+    'business_use_percent',
     'normal_balance',
     'currency_code',
     'is_system',
@@ -343,6 +344,7 @@ class Account extends Model
             'use_in_transfers' => 'boolean',
             'use_for_expenses' => 'boolean',
             'balance_cents' => 'integer',
+            'business_use_percent' => 'decimal:2',
         ];
     }
 }

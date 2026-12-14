@@ -3,11 +3,13 @@
 namespace App\Actions\Accounting;
 
 use App\Enums\AccountSubtype;
+use App\Enums\AccountType;
 use App\Enums\CashFlowActivity;
 use App\Enums\JurisdictionCapability;
 use App\Models\Account;
 use App\Support\Gifi\GifiCatalog;
 use App\Support\Reporting\CashFlowBucket;
+use App\Support\Tax\BusinessUseShare;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -28,6 +30,9 @@ use Illuminate\Support\Facades\DB;
  *                                 falsy values clear it)
  *   default_secondary_tax_code_id: ?int (a second default, e.g. QST beside GST;
  *                                 promoted to the first slot when that is empty)
+ *   business_use_percent: string|int|float|null (Expense accounts only: the share
+ *                                 of a mixed-use cost that is business, pre-filled
+ *                                 on purchase lines; blank or 100 clears it)
  *   default_class_id:    ?int    (fork: default class for lines posted to the account)
  *   default_location_id: ?int    (fork: default location, same)
  *   parent_id:          ?int
