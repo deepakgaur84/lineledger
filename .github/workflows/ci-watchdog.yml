@@ -1,0 +1,74 @@
+name: ci-watchdog
+
+# Always-on check: every few hours, look at the latest run of each workflow on main.
+# If any failed, open (or update) ONE tracking issue naming the run, the failed step and
+# the tail of its log, so a failure from an upstream sync (e.g. a mismatched composer.lock
+# after reapply-fork-patches merges upstream) can't sit unnoticed. When everything is green
+# again the issue is closed automatically.
+on:
+  schedule:
+    - cron: '23 */4 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  actions: read
+  contents: read
+  issues: write
+
+concurrency:
+  group: ci-watchdog
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check latest runs on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WATCHED: tests docker reapply-fork-patches linter security
+        run: |
+          set -euo pipefail
+          TITLE="CI failing on main (ci-watchdog)"
+          : > /tmp/report.md
+          for wf in $WATCHED; do
+            # Latest finished run of this workflow on main (ignore in-progress/queued).
+            run=$(gh api "repos/$REPO/actions/workflows/$wf.yml/runs?branch=main&status=completed&per_page=1" \
+                    --jq '.workflow_runs[0] | select(. != null) | [.id,.conclusion,.html_url] | @tsv' || true)
+            [ -z "$run" ] && continue
+            IFS=$'\t' read -r id conclusion url <<<"$run"
+            case "$conclusion" in success|skipped|cancelled) continue;; esac
+            job=$(gh api "repos/$REPO/actions/runs/$id/jobs" \
+                    --jq '[.jobs[] | select(.conclusion=="failure")][0] | [.id,.name] | @tsv' || true)
+            jid=${job%%$'\t'*}; jname=${job#*$'\t'}
+            {
+              echo "### \`$wf\` — $conclusion"
+              echo "Run: $url  (job: ${jname:-unknown})"
+              if [ -n "${jid:-}" ]; then
+                echo '```'
+                gh api "repos/$REPO/actions/jobs/$jid/logs" 2>/dev/null | grep -E '##\[error\]|Problem [0-9]|ERROR' | head -25 | sed 's/^[0-9TZ:.-]* //' || true
+                echo '```'
+              fi
+              echo
+            } >> /tmp/report.md
+          done
+
+          existing=$(gh api "repos/$REPO/issues?state=open&labels=ci-watchdog&per_page=1" --jq '.[0].number // empty')
+          if [ -s /tmp/report.md ]; then
+            body="Automatically opened by the ci-watchdog workflow. Latest failing runs on main:"$'\n\n'"$(cat /tmp/report.md)"
+            if [ -n "$existing" ]; then
+              gh api -X PATCH "repos/$REPO/issues/$existing" -f body="$body" >/dev/null
+            else
+              gh api "repos/$REPO/labels" -f name=ci-watchdog -f color=d73a4a >/dev/null 2>&1 || true
+              gh api "repos/$REPO/issues" -f title="$TITLE" -f body="$body" -f 'labels[]=ci-watchdog' >/dev/null
+            fi
+            echo "::error::CI is failing on main — see the tracking issue."
+            cat /tmp/report.md
+            exit 1
+          elif [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$REPO/issues/$existing" -f state=closed >/dev/null
+            echo "All green; closed tracking issue #$existing."
+          else
+            echo "All watched workflows green on main."
+          fi
