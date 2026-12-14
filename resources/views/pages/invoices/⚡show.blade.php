@@ -315,8 +315,8 @@ new #[Title('Invoice')] class extends Component {
 
         Flux::modal('send-invoice')->close();
         Flux::toast(variant: 'success', text: $attachmentIds === []
-            ? __('Invoice sent to :email.', ['email' => implode(', ', $to)])
-            : trans_choice('Invoice sent to :email with :count attachment.|Invoice sent to :email with :count attachments.', count($attachmentIds), ['email' => implode(', ', $to)]));
+            ? __('Invoice queued for delivery to :email.', ['email' => implode(', ', $to)])
+            : trans_choice('Invoice queued for delivery to :email with :count attachment.|Invoice queued for delivery to :email with :count attachments.', count($attachmentIds), ['email' => implode(', ', $to)]));
     }
 
     #[Requires(null, PermissionAction::Delete)]

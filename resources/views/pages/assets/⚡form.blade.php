@@ -330,6 +330,18 @@ new #[Title('Asset')] class extends Component {
             'in_service_date' => ['nullable', Rule::requiredIf(fn () => $this->auto_depreciate), 'date'],
             'cost' => ['required', 'string', new MoneyString],
             'salvage_value' => ['required', 'string', new MoneyString],
+            'prior_depreciation' => ['required', 'string', new MoneyString, function (string $attribute, mixed $value, \Closure $fail): void {
+                try {
+                    $prior = Money::fromString((string) $value)->cents;
+                    $base = Money::fromString($this->cost)->cents - Money::fromString($this->salvage_value)->cents;
+                } catch (\Throwable) {
+                    return;
+                }
+
+                if ($prior < 0 || $prior > max(0, $base)) {
+                    $fail(__('Depreciation already recorded cannot be more than the cost less the salvage value.'));
+                }
+            }],
             // Straight-line needs a life to depreciate at all; declining balance treats one as
             // optional (it sets where the tail falls); an immediate write-off ignores it.
             'useful_life_months' => ['nullable', Rule::requiredIf(fn () => $this->auto_depreciate && $this->depreciation_method === DepreciationMethod::StraightLine->value), 'integer', 'min:1', 'max:1200'],
@@ -417,6 +429,65 @@ new #[Title('Asset')] class extends Component {
             DepreciationMethod::Immediate->value => true,
             default => false,
         };
+    }
+
+    /**
+     * The catch-up months automatic depreciation would draft for the asset as
+     * the form stands — non-null only when a backdated in-service date means
+     * past months would be drafted, so the form can warn before they are.
+     *
+     * @return array{count: int, from: string}|null
+     */
+    #[Computed]
+    public function catchUpDepreciation(): ?array
+    {
+        if (! $this->auto_depreciate || $this->in_service_date === '') {
+            return null;
+        }
+
+        try {
+            $inService = CarbonImmutable::parse($this->in_service_date);
+            $cost = Money::fromString($this->cost)->cents;
+            $salvage = Money::fromString($this->salvage_value)->cents;
+            $prior = Money::fromString($this->prior_depreciation)->cents;
+            $disposedAt = $this->disposed_at !== '' && in_array($this->status, ['disposed', 'sold', 'lost'], true)
+                ? CarbonImmutable::parse($this->disposed_at)->toDateString()
+                : null;
+        } catch (\Throwable) {
+            return null;
+        }
+
+        // A clone keeps a saved asset's id, so months it already has entries
+        // for are left out; nothing here is saved.
+        $draft = $this->asset ? clone $this->asset : new Asset;
+        $draft->forceFill([
+            'in_service_date' => $inService->toDateString(),
+            'useful_life_months' => $this->useful_life_months,
+            'depreciation_method' => $this->depreciation_method,
+            'depreciation_rate' => is_numeric($this->depreciation_rate) ? $this->depreciation_rate : null,
+            'cost_cents' => $cost,
+            'salvage_value_cents' => $salvage,
+            'prior_depreciation_cents' => $prior,
+            'auto_depreciate' => true,
+            'accumulated_depreciation_account_id' => $this->accumulated_depreciation_account_id,
+            'depreciation_expense_account_id' => $this->depreciation_expense_account_id,
+            'disposed_at' => $disposedAt,
+        ]);
+
+        $months = app(DepreciationGenerator::class)->pendingMonths(
+            $draft,
+            $this->company,
+            $this->company->currentDateTime(),
+        );
+
+        if ($months === []) {
+            return null;
+        }
+
+        return [
+            'count' => count($months),
+            'from' => $months[0]['period']->locale(app()->getLocale())->translatedFormat('F Y'),
+        ];
     }
 
     #[Computed]
@@ -579,6 +650,15 @@ new #[Title('Asset')] class extends Component {
                         <flux:input wire:model.blur="materiality_limit" :label="__('Materiality limit')" data-test="asset-materiality-input" />
                     </div>
                 @endif
+
+                <div class="md:col-span-2">
+                    <flux:input
+                        wire:model.live.blur="prior_depreciation"
+                        :label="__('Depreciation already recorded')"
+                        :description:trailing="__('Depreciation already in your books before you added the asset here: carried over from another system, or the full cost if you expensed it when you bought it. It covers the earliest months, so automatic depreciation never books it again. Nothing is posted.')"
+                        data-test="asset-prior-depreciation-input"
+                    />
+                </div>
             </div>
             <flux:text class="mt-3 text-sm text-muted-foreground" data-test="asset-method-hint">
                 @if ($depreciation_method === 'declining_balance')

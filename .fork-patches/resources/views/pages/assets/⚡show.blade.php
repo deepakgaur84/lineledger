@@ -312,6 +312,9 @@ new #[Title('Asset')] class extends Component {
                     <dt class="text-muted-foreground">{{ __('Net book value') }}</dt>
                     <dd class="font-mono" data-test="asset-net-book-value">{{ number_format(($asset->cost_cents - $dep['accumulated_cents']) / 100, 2) }}</dd>
                 </dl>
+                @if (! $asset->auto_depreciate && $asset->remainingDepreciableCents() > 0)
+                    <flux:text class="mb-3 text-sm">{{ __('Automatic depreciation is off, so this schedule is a projection: no journal entries are created from it.') }}</flux:text>
+                @endif
                 <flux:text class="mb-4 text-sm text-muted-foreground" data-test="asset-depreciation-note">
                     @if ($method->value === 'declining_balance')
                         {{ __('Each year charges :rate% of the balance at the start of that year, spread evenly across its months.', ['rate' => $rateLabel]) }}

@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'default_tax_code_id',
     'default_class_id',
     'default_location_id',
+    'default_secondary_tax_code_id',
     'normal_balance',
     'currency_code',
     'is_system',
@@ -136,6 +137,16 @@ class Account extends Model
     public function defaultLocation(): BelongsTo
     {
         return $this->belongsTo(Location::class, 'default_location_id')->withoutGlobalScopes();
+    }
+
+    /**
+     * The second default tax (e.g. QST alongside GST); never set without a first.
+     *
+     * @return BelongsTo<TaxCode, $this>
+     */
+    public function defaultSecondaryTaxCode(): BelongsTo
+    {
+        return $this->belongsTo(TaxCode::class, 'default_secondary_tax_code_id');
     }
 
     public function isLeaf(): bool

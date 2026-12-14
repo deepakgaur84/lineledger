@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'company_id', 'asset_no', 'name', 'description', 'asset_category_id',
     'asset_account_id', 'accumulated_depreciation_account_id', 'depreciation_expense_account_id',
     'serial_number', 'location',
-    'acquired_date', 'in_service_date', 'cost_cents', 'salvage_value_cents',
+    'acquired_date', 'in_service_date', 'cost_cents', 'salvage_value_cents', 'prior_depreciation_cents',
     'useful_life_months', 'depreciation_method', 'depreciation_rate', 'materiality_limit_cents', 'auto_depreciate', 'status', 'disposed_at', 'disposal_notes',
     'source_type', 'source_id', 'notes', 'is_active',
 ])]
@@ -168,22 +168,33 @@ class Asset extends Model
     /**
      * Whether a book-depreciation schedule can be computed at all: the method's
      * parameters, an in-service date to start from, and a positive depreciable
-     * base. This is the single eligibility test the schedule calculator
+     * base left after any depreciation recorded before the asset was
+     * registered. This is the single eligibility test the schedule calculator
      * applies before producing any rows.
      */
     public function hasDepreciationSchedule(): bool
     {
         return $this->in_service_date !== null
-            && $this->netCostCents() > 0
+            && $this->remainingDepreciableCents() > 0
             && $this->hasDepreciationConfig();
+    }
+
+    /**
+     * The depreciable base still to depreciate here: cost − salvage − the
+     * depreciation already recorded before the asset was registered.
+     */
+    public function remainingDepreciableCents(): int
+    {
+        return max(0, $this->netCostCents() - (int) $this->prior_depreciation_cents);
     }
 
     /**
      * Whether the asset's configuration supports automatic monthly book
      * depreciation: opted in, both depreciation accounts, and a computable
-     * schedule for its method. Liveness (is_active) is filtered by the
-     * generator's query — a disposed asset can still back-fill months before
-     * its disposal month.
+     * schedule for its method (which needs some depreciable base left after the
+     * depreciation recorded before the asset was registered). Liveness
+     * (is_active) is filtered by the generator's query — a disposed asset can
+     * still back-fill months before its disposal month.
      */
     public function isAutoDepreciable(): bool
     {

@@ -186,7 +186,7 @@ new #[Title('Chart of Accounts')] class extends Component {
         $this->form_description = $account->description ?? '';
         $this->form_cash_flow_activity = $account->cash_flow_activity?->value;
         $this->form_gifi_code = $account->gifi_code;
-        $this->form_default_tax_code_id = $account->default_tax_code_id;
+        $this->form_default_tax_code_ids = array_values(array_filter([$account->default_tax_code_id, $account->default_secondary_tax_code_id]));
         $this->form_default_class_id = $account->default_class_id;
         $this->form_default_location_id = $account->default_location_id;
         $this->form_currency_code = $account->currency_code;
@@ -303,10 +303,8 @@ new #[Title('Chart of Accounts')] class extends Component {
                     'parent_id' => $validated['form_parent_id'] ?: null,
                     'description' => $validated['form_description'] ?: null,
                     'cash_flow_activity' => $validated['form_cash_flow_activity'] ?: null,
-                    // The default tax code only applies to Income / Expense accounts.
-                    'default_tax_code_id' => $this->showDefaultTaxCodeField
-                        ? ($validated['form_default_tax_code_id'] ?: null)
-                        : null,
+                    'default_tax_code_id' => $taxCodeIds[0] ?? null,
+                    'default_secondary_tax_code_id' => $taxCodeIds[1] ?? null,
                     'default_class_id' => $validated['form_default_class_id'] ?: null,
                     'default_location_id' => $validated['form_default_location_id'] ?: null,
                     ...($this->company->supports(JurisdictionCapability::GifiCodeMapping) ? ['gifi_code' => $validated['form_gifi_code'] ?: null] : []),
@@ -980,7 +978,7 @@ new #[Title('Chart of Accounts')] class extends Component {
         $this->reset([
             'form_code', 'form_name', 'form_subtype',
             'form_parent_id', 'form_description', 'form_cash_flow_activity',
-            'form_gifi_code', 'form_default_tax_code_id', 'form_default_class_id', 'form_default_location_id', 'form_currency_code',
+            'form_gifi_code', 'form_default_tax_code_ids', 'form_default_class_id', 'form_default_location_id', 'form_currency_code',
             'form_is_active', 'form_use_in_transfers', 'form_use_for_expenses', 'editingId',
             'form_opening_balance', 'form_opening_balance_as_of',
         ]);

@@ -42,7 +42,7 @@ new #[Title('Documentation — Fixed assets')] class extends Component {}; ?>
             <li>{{ __('Under Acquisition, set the Acquired date (it defaults to today — a click anywhere in a date field opens the calendar), the In-service date, and the Cost.') }}</li>
             <li>{{ __('Under GL accounts, choose the Asset account and, if you plan to depreciate, the Accumulated depreciation account and Depreciation expense account. The first two pickers list only fixed-asset accounts — the standard chart’s 1510 Accumulated Depreciation is one — and the third lists every active expense account.') }}</li>
             <li>{{ __('Under Details, add a Serial number and Location if you want to track them.') }}</li>
-            <li>{{ __('Under Depreciation, choose a Depreciation method — Straight-line, Written-down value (declining balance), or 100% on purchase — enter the Salvage value, then whatever that method asks for (see Automatic depreciation below for what each needs), and optionally turn on Auto-generate monthly depreciation.') }}</li>
+            <li>{{ __('Under Depreciation, choose a Depreciation method — Straight-line, Written-down value (declining balance), or 100% on purchase — enter the Salvage value, then whatever that method asks for (see Automatic depreciation below for what each needs). If part of the cost is already depreciated in your books — carried over from another system, or expensed in full when you bought it — enter that amount in Depreciation already recorded; it covers the schedule’s earliest months, so it is never booked again, and nothing is posted. Then optionally turn on Auto-generate monthly depreciation.') }}</li>
             <li>{{ __('Under Status, leave the asset In service for now; you set this to Disposed, Sold, or Lost later when you retire it. The Active switch beside it is the same one that Archive turns off.') }}</li>
             <li>{{ __('Add any Notes for your own reference, then select Save asset.') }}</li>
         </ol>
@@ -178,7 +178,7 @@ new #[Title('Documentation — Fixed assets')] class extends Component {}; ?>
         </ol>
 
         <flux:text>
-            {{ __('Once the chosen method has what it needs, the asset’s detail page shows a Depreciation card — badged “Auto-depreciation on” or “Auto-depreciation off” — with Accumulated (as generated), the current Net book value, and a month-by-month schedule. Each row in the schedule carries a status:') }}
+            {{ __('Once the chosen method has what it needs, the asset’s detail page shows a Depreciation card — badged “Auto-depreciation on” or “Auto-depreciation off” — with Accumulated depreciation (any depreciation already recorded plus the months you have posted), the current Net book value, and a month-by-month schedule. Each row in the schedule carries a status:') }}
         </flux:text>
 
         <ul class="list-disc ps-6 space-y-1">
@@ -193,12 +193,12 @@ new #[Title('Documentation — Fixed assets')] class extends Component {}; ?>
 
         <x-docs.figure
             src="{{ asset('docs/screenshots/fixed-assets/depreciation-card.png') }}"
-            alt="{{ __('The Depreciation card on the Delivery Van with the green Auto-depreciation on badge, Accumulated (as generated) and Net book value figures, and a month-by-month schedule whose earlier rows show Posted and Draft badges with View entry links and later rows show Pending') }}"
+            alt="{{ __('The Depreciation card on the Delivery Van with the green Auto-depreciation on badge, Accumulated depreciation and Net book value figures, and a month-by-month schedule whose earlier rows show Posted and Draft badges with View entry links and later rows show Pending') }}"
             caption="{{ __('The Depreciation card. Each month lists its depreciation amount, a status, and a View entry link once a journal entry exists. The schedule always totals the depreciable base exactly.') }}"
         />
 
         <x-docs.callout type="note" heading="{{ __('What automatic depreciation does to your books') }}">
-            {{ __('By default LineLedger does not post depreciation behind your back. It creates one draft journal entry per month that debits the depreciation expense account and credits the accumulated depreciation account for the month’s amount — bundling every due asset onto the same entry, each line memoed with the asset’s number and name. Nothing reaches your reports until you open that draft and post it — unless you switch on Post monthly depreciation automatically at the top of the Fixed assets list, which posts each month’s entry as soon as it is generated (a month in a locked period stays a draft). Until a draft is posted, the asset’s accumulated total and net book value reflect only the months you have already posted.') }}
+            {{ __('By default LineLedger does not post depreciation behind your back. It creates one draft journal entry per month that debits the depreciation expense account and credits the accumulated depreciation account for the month’s amount — bundling every due asset onto the same entry, each line memoed with the asset’s number and name. Nothing reaches your reports until you open that draft and post it — unless you switch on Post monthly depreciation automatically at the top of the Fixed assets list, which posts each month’s entry as soon as it is generated (a month in a locked period stays a draft). Until a draft is posted, the asset’s accumulated total and net book value reflect only the depreciation already recorded and the months you have already posted.') }}
         </x-docs.callout>
 
         <x-docs.callout type="tip">
