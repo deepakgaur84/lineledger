@@ -168,14 +168,13 @@ class Asset extends Model
     /**
      * Whether a book-depreciation schedule can be computed at all: the method's
      * parameters, an in-service date to start from, and a positive depreciable
-     * base left after any depreciation recorded before the asset was
-     * registered. This is the single eligibility test the schedule calculator
+     * base. This is the single eligibility test the schedule calculator
      * applies before producing any rows.
      */
     public function hasDepreciationSchedule(): bool
     {
         return $this->in_service_date !== null
-            && $this->remainingDepreciableCents() > 0
+            && $this->netCostCents() > 0
             && $this->hasDepreciationConfig();
     }
 
@@ -191,8 +190,8 @@ class Asset extends Model
     /**
      * Whether the asset's configuration supports automatic monthly book
      * depreciation: opted in, both depreciation accounts, and a computable
-     * schedule for its method (which needs some depreciable base left after the
-     * depreciation recorded before the asset was registered). Liveness
+     * schedule for its method, with some depreciable base left after the
+     * depreciation recorded before the asset was registered. Liveness
      * (is_active) is filtered by the generator's query — a disposed asset can
      * still back-fill months before its disposal month.
      */
@@ -201,7 +200,8 @@ class Asset extends Model
         return (bool) $this->auto_depreciate
             && $this->accumulated_depreciation_account_id !== null
             && $this->depreciation_expense_account_id !== null
-            && $this->hasDepreciationSchedule();
+            && $this->hasDepreciationSchedule()
+            && $this->remainingDepreciableCents() > 0;
     }
 
     /**
