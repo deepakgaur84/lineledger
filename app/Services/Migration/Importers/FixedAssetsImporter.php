@@ -127,12 +127,41 @@ class FixedAssetsImporter implements Importer
                 continue;
             }
 
+            $acquiredDate = self::parseDate($row['acquired_date']);
+            if ($acquiredDate === null) {
+                $errors[] = ['row' => $rowNum, 'message' => self::dateError('acquired_date', $row['acquired_date'])];
+
+                continue;
+            }
+
+            $inServiceDate = null;
+            if ($row['in_service_date']) {
+                $inServiceDate = self::parseDate($row['in_service_date']);
+                if ($inServiceDate === null) {
+                    $errors[] = ['row' => $rowNum, 'message' => self::dateError('in_service_date', $row['in_service_date'])];
+
+                    continue;
+                }
+
+                if ($inServiceDate->lessThan($acquiredDate)) {
+                    $errors[] = ['row' => $rowNum, 'message' => 'in_service_date cannot be before acquired_date.'];
+
+                    continue;
+                }
+            }
+
             $costCents = CsvParser::parseCents($row['cost']) ?? 0;
             $salvageCents = CsvParser::parseCents($row['salvage_value']) ?? 0;
             $accumDepCents = CsvParser::parseCents($row['accumulated_depreciation_to_date']) ?? 0;
 
             if ($costCents <= 0) {
                 $errors[] = ['row' => $rowNum, 'message' => 'cost must be greater than zero.'];
+
+                continue;
+            }
+
+            if ($accumDepCents < 0 || $accumDepCents > max(0, $costCents - $salvageCents)) {
+                $errors[] = ['row' => $rowNum, 'message' => 'accumulated_depreciation_to_date must be between zero and cost less salvage_value.'];
 
                 continue;
             }
@@ -200,6 +229,8 @@ class FixedAssetsImporter implements Importer
 
             $accepted[] = [
                 'row' => $row,
+                'acquired_date' => $acquiredDate,
+                'in_service_date' => $inServiceDate,
                 'cost' => $costCents,
                 'salvage' => $salvageCents,
                 'accum' => $accumDepCents,
@@ -270,8 +301,8 @@ class FixedAssetsImporter implements Importer
                         'depreciation_expense_account_id' => $a['dep_expense_id'],
                         'serial_number' => $row['serial_number'],
                         'location' => $row['location'],
-                        'acquired_date' => CarbonImmutable::parse($row['acquired_date']),
-                        'in_service_date' => $row['in_service_date'] ? CarbonImmutable::parse($row['in_service_date']) : null,
+                        'acquired_date' => $a['acquired_date']->toDateString(),
+                        'in_service_date' => $a['in_service_date']?->toDateString(),
                         'cost_cents' => $costCents,
                         'salvage_value_cents' => $a['salvage'],
                         'useful_life_months' => $this->effectiveUsefulLifeMonths($a['method'], $row['useful_life_months'], $a['rate']),

@@ -102,6 +102,10 @@ class InvoicePdfRenderer
             ->where('is_active', true)
             ->first();
 
+        if (! $invoice->relationLoaded('company')) {
+            $invoice->setRelation('company', $company);
+        }
+
         return [
             'company' => $company,
             'invoice' => $invoice,
@@ -109,6 +113,7 @@ class InvoicePdfRenderer
             'style' => $style,
             'design' => InvoiceDesign::for($style),
             'taxSummary' => $this->taxSummary($invoice),
+            'paidHomeTotalCents' => $invoice->paidHomeTotalCents(),
         ];
     }
 

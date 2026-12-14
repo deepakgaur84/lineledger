@@ -43,6 +43,16 @@ class UpdateAssetRequest extends FormRequest
             'in_service_date' => ['nullable', 'date'],
             'cost_cents' => ['required', 'integer', 'min:0', 'max:999999999999'],
             'salvage_value_cents' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
+            'prior_depreciation_cents' => [
+                'nullable',
+                'integer',
+                'min:0',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if ((int) $value > max(0, (int) $this->input('cost_cents') - (int) $this->input('salvage_value_cents'))) {
+                        $fail(__('Depreciation already recorded cannot be more than the cost less the salvage value.'));
+                    }
+                },
+            ],
             'useful_life_months' => ['nullable', 'integer', 'min:1', 'max:1200'],
             // Annual percent for declining_balance, between the enum's MIN_RATE and
             // MAX_RATE (1–100) with up to 3 decimals; nothing below 1 is accepted.

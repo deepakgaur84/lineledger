@@ -11,8 +11,10 @@ use App\Models\AssetCategory;
 use App\Models\Company;
 use App\Rules\MoneyString;
 use App\Services\Assets\AssetSourcePrefiller;
+use App\Services\Assets\DepreciationGenerator;
 use App\Services\Posting\DocumentNumberGenerator;
 use App\Support\Money;
+use Carbon\CarbonImmutable;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
@@ -53,6 +55,9 @@ new #[Title('Asset')] class extends Component {
     public string $cost = '0.00';
 
     public string $salvage_value = '0.00';
+
+    /** Depreciation already in the books before the asset was registered. */
+    public string $prior_depreciation = '0.00';
 
     public ?int $useful_life_months = null;
 
@@ -119,6 +124,7 @@ new #[Title('Asset')] class extends Component {
             $this->in_service_date = $asset->in_service_date?->toDateString() ?? '';
             $this->cost = Money::fromCents((int) $asset->cost_cents)->toDecimalString();
             $this->salvage_value = Money::fromCents((int) $asset->salvage_value_cents)->toDecimalString();
+            $this->prior_depreciation = Money::fromCents((int) $asset->prior_depreciation_cents)->toDecimalString();
             $this->useful_life_months = $asset->useful_life_months;
             $this->depreciation_method = $asset->depreciationMethod()->value;
             $this->depreciation_rate = $asset->depreciation_rate !== null
@@ -373,6 +379,7 @@ new #[Title('Asset')] class extends Component {
             'in_service_date' => $validated['in_service_date'] ?: null,
             'cost_cents' => Money::fromString($validated['cost'])->cents,
             'salvage_value_cents' => Money::fromString($validated['salvage_value'])->cents,
+            'prior_depreciation_cents' => Money::fromString($validated['prior_depreciation'])->cents,
             'useful_life_months' => $validated['useful_life_months'],
             'depreciation_method' => $validated['depreciation_method'],
             'depreciation_rate' => filled($validated['depreciation_rate'] ?? null) ? $validated['depreciation_rate'] : null,
@@ -594,13 +601,26 @@ new #[Title('Asset')] class extends Component {
                     && $depreciation_expense_account_id;
             @endphp
             <div class="mt-4 space-y-2">
-                <flux:switch wire:model="auto_depreciate" :label="__('Auto-generate monthly depreciation')" :disabled="! $autoDepreciationReady" data-test="asset-auto-depreciate-switch" />
+                <flux:switch wire:model.live="auto_depreciate" :label="__('Auto-generate monthly depreciation')" :disabled="! $autoDepreciationReady" data-test="asset-auto-depreciate-switch" />
                 <flux:text class="text-sm text-muted-foreground">
                     {{ __('Monthly draft journal entries are generated after each month ends — full-month convention, starting the month the asset is placed in service.') }}
                     @unless ($autoDepreciationReady)
                         {{ __('To enable, set an in-service date, the depreciation details for the chosen method (a useful life for straight-line, an annual rate for declining balance), and both depreciation accounts.') }}
                     @endunless
                 </flux:text>
+                @if ($catchUp = $this->catchUpDepreciation)
+                    <flux:callout icon="exclamation-triangle" color="amber" data-test="asset-catch-up-warning">
+                        <flux:callout.text>
+                            {{ $catchUp['count'] === 1
+                                ? __('Once saved, LineLedger will draft a depreciation entry for :month, a month that has already ended.', ['month' => $catchUp['from']])
+                                : __('Once saved, LineLedger will draft :count monthly depreciation entries for months that have already ended, starting with :month.', ['count' => $catchUp['count'], 'month' => $catchUp['from']]) }}
+                            {{ __('If that depreciation is already in your books, for example in balances carried over from another system, it would be recorded twice. Set a closing date first (months ending on or before it are skipped), or bring the asset in from Opening balances with its accumulated depreciation to date.') }}
+                            @reaches('opening-balances.index')
+                                <a href="{{ route('opening-balances.index', ['company' => $company->slug]) }}" wire:navigate class="underline">{{ __('Open Opening balances') }}</a>
+                            @endreaches
+                        </flux:callout.text>
+                    </flux:callout>
+                @endif
             </div>
         </div>
 

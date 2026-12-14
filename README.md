@@ -14,14 +14,17 @@ the GL.
 
 ## Status
 
-LineLedger is at **1.5.4**, released December 7, 2026. Payments, invoices, bills and
-the other foreign-currency documents have an **Exchange rate** box, so each one can
-post at the rate your bank or supplier used, and payments show the exchange gain or
-loss they posted. UK organizations on HMRC's VAT Flat Rate Scheme get flat-rate VAT
-returns, an organization can turn AI features off, a draft tax return can be deleted
-and a draft donation receipt voided, and Docker installs can choose MySQL 9.7. It also
-updates the passkey libraries past new security advisories.
-It follows 1.5.3 (December 6), which let each organization choose how amounts print on
+LineLedger is at **1.5.5**, released December 13, 2026. An Income or Expense account
+can carry two default tax codes (GST and QST in Quebec), invoices can be numbered with
+a fixed suffix such as the year, sales documents gain a **Contract signed with** field
+and a choice of where registration numbers print, and a paid foreign-currency invoice
+prints the home-currency total it was recorded at. Dismissed Inbox items can be
+restored or deleted with their files, and invited people join their organization
+instead of being asked to set one up. It also updates Laravel to 13.46 and other
+dependencies past new security advisories.
+It follows 1.5.4 (December 7), which added an **Exchange rate** box to payments and
+foreign-currency documents, the UK VAT Flat Rate Scheme and a switch to turn AI
+features off, 1.5.3 (December 6), which let each organization choose how amounts print on
 its documents and used the official French abbreviations throughout, 1.5.2
 (December 5), which added the paper size (Letter in Canada and the United States, A4
 elsewhere, or Legal) and printed report PDFs in the organization's document language,
@@ -94,7 +97,7 @@ Pick the route that fits; each links to its full guide further down.
 
    ```bash
    #!/bin/bash
-   curl -fsSL https://raw.githubusercontent.com/lineledger/lineledger/v1.5.4/docker/digitalocean/droplet/install.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/lineledger/lineledger/v1.5.5/docker/digitalocean/droplet/install.sh | bash
    ```
 
 2. A few minutes after it boots, open `http://<droplet-ip>` and register. The first
@@ -492,6 +495,7 @@ unlock specific subsystems. Set the same keys in production via Forge → Site �
 | `SESSION_DRIVER` / `CACHE_STORE` | Session + cache backing | `database` | `database` or `redis` |
 | `MAIL_MAILER` + `MAIL_*` | Outgoing mail (invitations, statements, portal links, **email verification** — a new account can't create its organization until it verifies, unless `REQUIRE_EMAIL_VERIFICATION=false`) | `log` (writes to log, sends nothing) | `smtp`/`resend`/`postmark` + verified sender |
 | `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME` | From identity on all mail | `hello@example.com` | an address on your verified sender domain |
+| `MAIL_NO_REPLY_ADDRESS` | From address for mail sent in an organization's name (invoices, statements, reminders, report emails, portal links), which carry the organization's name and Reply-To. Empty sends them from `MAIL_FROM_ADDRESS`, which an SMTP login can always use. Set it only when your provider verifies the whole domain (Resend, SES); ignored while settings are saved at **/admin/mail** | empty | `no-reply@books.example.com` with Resend |
 | `RESEND_API_KEY` | API key when `MAIL_MAILER=resend` (the one bundled API mailer) | — | your Resend key |
 | `RESEND_PER_SECOND` | Most emails sent through Resend in one second, shared by every worker; sends wait for a slot. Resend allows 10 a second per account, so leave room for anything else on the same account. `0` turns the limit off | `5` | `5` |
 | `SECURITY_ALERT_EMAIL` / `LEDGER_INTEGRITY_ALERT_EMAIL` / `OPS_ALERT_EMAIL` | The three ops alert addresses: `security:monitor` (hourly anomaly scan), `integrity:check` + `audit:verify` (nightly ledger proof), and `OPS_ALERT_EMAIL` for the plumbing alarms — `ops:monitor-failed-jobs` (hourly `failed_jobs` digest) and any scheduled task that crashes. Each falls back to `EXCHANGE_RATE_HEALTH_ALERT_EMAIL`, then to a project default — **set them, or the alerts go to the upstream project's inbox** | — | your ops address(es) |
@@ -783,7 +787,7 @@ No clone needed — fetch the compose bundle for the release, configure, and sta
 
 ```bash
 mkdir lineledger && cd lineledger
-base=https://raw.githubusercontent.com/lineledger/lineledger/v1.5.4/docker
+base=https://raw.githubusercontent.com/lineledger/lineledger/v1.5.5/docker
 curl -fsSLO "$base/docker-compose.yml"
 curl -fsSL  "$base/.env.example" -o .env
 curl -fsSLO "$base/backup.sh"
@@ -800,7 +804,7 @@ docker compose run --rm --no-deps app php artisan key:generate --show
 docker compose up -d
 ```
 
-Fetch from the tag you are deploying (`v1.5.4` above), not `main` — the compose
+Fetch from the tag you are deploying (`v1.5.5` above), not `main` — the compose
 file, entrypoint and scripts on `main` may already describe the next release.
 
 **Set up mail before anyone else registers.** Invitations, password resets and alerts
@@ -905,7 +909,7 @@ Release notes and anything a specific version needs are in
 
 ```bash
 ./backup.sh                                # 1. DB dump + storage volume + .env into ./backups
-# 2. in .env, pin the release:  LINELEDGER_VERSION=1.5.4
+# 2. in .env, pin the release:  LINELEDGER_VERSION=1.5.5
 docker compose pull && docker compose up -d   # 3. new image; app:upgrade runs on boot
 docker compose exec app php artisan app:upgrade --verify   # 4. confirm, and prove the books
 ```
@@ -913,14 +917,14 @@ docker compose exec app php artisan app:upgrade --verify   # 4. confirm, and pro
 The app container's entrypoint runs `php artisan app:upgrade` on every boot —
 pending migrations, then the post-upgrade data steps the releases ship (since 1.1.0,
 the two `banking:backfill-*` commands; 1.2.0 through 1.3.1 add none; 1.4.0 adds
-`backup:repair-encrypted-columns` and `currency:backfill-reversal-memos`; 1.4.1 through 1.4.6 add none; 1.5.0 adds `access:sync-roles` and `deletions:purge-soft-deleted`; 1.5.1 adds none; 1.5.2 adds none; 1.5.3 adds none; 1.5.4 adds none) — and the workers wait for it to become
+`backup:repair-encrypted-columns` and `currency:backfill-reversal-memos`; 1.4.1 through 1.4.6 add none; 1.5.0 adds `access:sync-roles` and `deletions:purge-soft-deleted`; 1.5.1 adds none; 1.5.2 adds none; 1.5.3 adds none; 1.5.4 adds none; 1.5.5 adds none) — and the workers wait for it to become
 healthy. Set `MIGRATE_ON_BOOT=false` in `.env` if you would rather the container
 boot on the old schema and run `docker compose exec app php artisan app:upgrade`
 yourself once the backup is confirmed. Step 4 is idempotent: with nothing left to
 migrate it just runs `integrity:check` and exits non-zero if the ledger doesn't
 reconcile, which is the moment to reach for `restore.sh`.
 
-Image tags: `1.5.4` (exact release), `1.5` (moves with patch releases on the 1.5
+Image tags: `1.5.5` (exact release), `1.5` (moves with patch releases on the 1.5
 line — the pin most self-hosters want), `latest` (newest final release, never
 `main`), `next` (newest release of any kind, release candidates included; see
 [Release channels](#release-channels)), and `edge` (`main`, amd64-only, if you want
@@ -931,7 +935,7 @@ that runs `app:upgrade`.
 
 ### Release channels
 
-LineLedger ships on two channels. **Stable** gets final releases (`1.5.4`), and
+LineLedger ships on two channels. **Stable** gets final releases (`1.5.5`), and
 is what every install follows unless you choose otherwise. **Next** gets release
 candidates as well (`1.6.0-rc.1`, then `-rc.2` …): the next minor release, tested
 on both databases but not yet run by many installs. Each final release reaches
@@ -1193,7 +1197,7 @@ There is nothing to configure before the first visit.
 
    ```bash
    #!/bin/bash
-   curl -fsSL https://raw.githubusercontent.com/lineledger/lineledger/v1.5.4/docker/digitalocean/droplet/install.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/lineledger/lineledger/v1.5.5/docker/digitalocean/droplet/install.sh | bash
    ```
 
    Pick a size with at least 2 GB of memory, and turn on **Backups** while
@@ -1250,7 +1254,7 @@ The only questions are your mail settings. You need [`doctl`](https://docs.digit
 brew install doctl jq        # or your platform's package manager
 doctl auth init              # paste a DigitalOcean API token with write access
 
-base=https://raw.githubusercontent.com/lineledger/lineledger/v1.5.4/docker/digitalocean
+base=https://raw.githubusercontent.com/lineledger/lineledger/v1.5.5/docker/digitalocean
 curl -fsSLO "$base/deploy.sh"
 curl -fsSLO "$base/app.yaml"
 chmod +x deploy.sh
@@ -1531,7 +1535,7 @@ things around it — take a backup before you click, and read
 [`UPGRADING.md`](UPGRADING.md) for anything the release needs beyond what
 `app:upgrade` does on its own. To upgrade by tag rather than by whatever is on
 `main`, swap the `git pull` line for
-`git fetch --tags origin && git checkout v1.5.4` (or point the Forge site at a
+`git fetch --tags origin && git checkout v1.5.5` (or point the Forge site at a
 release branch), so a deploy always lands on a version you chose. After the deploy,
 `php artisan app:upgrade --verify` proves the ledger still reconciles, and
 `proof:generate` refreshes `/verification` if you publish it.

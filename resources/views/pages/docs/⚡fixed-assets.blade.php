@@ -109,8 +109,8 @@ new #[Title('Documentation — Fixed assets')] class extends Component {}; ?>
             {{ __('Each row becomes an asset record, In service and with its category created by name if it does not exist yet (the row’s accounts and useful life become that category’s defaults). The import then posts one journal entry dated the As of date: it debits each asset account for the cost, credits the accumulated depreciation account for the depreciation to date, and credits Opening Balance Equity for the net book value. The opening entry the workspace maintains absorbs those postings, so your draft trial balance still lands on its targets.') }}
         </x-docs.callout>
 
-        <x-docs.callout type="warning" heading="{{ __('Imported depreciation shows on the balance sheet, not on the asset card') }}">
-            {{ __('The Balance Sheet carries an imported asset at its correct net book value. The asset’s own Depreciation card, however, counts only depreciation entries LineLedger generated and you posted, so an imported asset shows Accumulated (as generated) 0.00 and a Net book value equal to its full cost. Before you turn on automatic depreciation for an imported asset, select Finalize & lock on the Opening balances page (or set a closing date at the conversion date): months ending on or before that date are then marked Locked and skipped, and LineLedger drafts only the months after your conversion. Without a lock it would draft every month back to the In-service date — depreciation the import has already recorded. Import CSV is unavailable while the workspace is finalized; select Un-finalize to load more.') }}
+        <x-docs.callout type="warning" heading="{{ __('Imported depreciation is not booked again') }}">
+            {{ __('The import also records each row’s accumulated depreciation on the asset as Depreciation already recorded, so the asset’s Depreciation card shows the same net book value as the Balance Sheet, and automatic depreciation skips the earliest months that amount covers. If it covers less than a straight-line schedule would up to your conversion date, the months in between would still be drafted: select Finalize & lock on the Opening balances page (or set a closing date at the conversion date) first, so months ending on or before that date are marked Locked and skipped. Import CSV is unavailable while the workspace is finalized; select Un-finalize to load more.') }}
         </x-docs.callout>
 
         {{-- ──────────────── Import assets without posting to the ledger ──────────────── --}}
@@ -183,6 +183,8 @@ new #[Title('Documentation — Fixed assets')] class extends Component {}; ?>
 
         <ul class="list-disc ps-6 space-y-1">
             <li>{{ __('Pending — a future month, or one whose draft has not been generated yet.') }}</li>
+            <li>{{ __('Projected — automatic depreciation is off, so the month is only a projection and no journal entry is created for it.') }}</li>
+            <li>{{ __('Recorded before — the month is covered by the depreciation already recorded before you added the asset.') }}</li>
             <li>{{ __('Draft — LineLedger has generated the journal entry; review and post it to record the depreciation.') }}</li>
             <li>{{ __('Posted — the entry is posted; this month now counts toward accumulated depreciation and net book value.') }}</li>
             <li>{{ __('Voided — you voided the entry; that month is left as recorded and is not regenerated.') }}</li>

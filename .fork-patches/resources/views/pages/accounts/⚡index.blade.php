@@ -76,7 +76,14 @@ new #[Title('Chart of Accounts')] class extends Component {
 
     public ?string $form_gifi_code = null;
 
-    public ?int $form_default_tax_code_id = null;
+    /**
+     * Up to two default taxes (e.g. GST and QST): the first is stored as the
+     * account's primary default, the second as its secondary; both prefill a
+     * line when the account is picked on it.
+     *
+     * @var array<int, int>
+     */
+    public array $form_default_tax_code_ids = [];
 
     public ?int $form_default_class_id = null;
 
@@ -210,7 +217,7 @@ new #[Title('Chart of Accounts')] class extends Component {
 
         // The default tax code only applies to Income / Expense accounts.
         if (! in_array($type, [AccountType::Income, AccountType::Expense], true)) {
-            $this->form_default_tax_code_id = null;
+            $this->form_default_tax_code_ids = [];
         }
     }
 
@@ -245,8 +252,9 @@ new #[Title('Chart of Accounts')] class extends Component {
             'form_description' => ['nullable', 'string'],
             'form_cash_flow_activity' => ['nullable', Rule::enum(CashFlowActivity::class)],
             'form_gifi_code' => ['nullable', Rule::in(GifiCatalog::codes())],
-            'form_default_tax_code_id' => [
-                'nullable', 'integer',
+            'form_default_tax_code_ids' => ['array', 'max:2'],
+            'form_default_tax_code_ids.*' => [
+                'integer', 'distinct',
                 Rule::exists('tax_codes', 'id')->where('company_id', $this->company->id),
             ],
             'form_default_class_id' => [
@@ -278,10 +286,16 @@ new #[Title('Chart of Accounts')] class extends Component {
             ? (Money::tryFromString((string) $validated['form_opening_balance'])?->cents ?? 0)
             : 0;
 
+        // Default taxes only apply to Income / Expense accounts: the first pick is
+        // the primary, the second the secondary (e.g. GST then QST).
+        $taxCodeIds = $this->showDefaultTaxCodeField
+            ? array_values(array_unique(array_filter(array_map('intval', $validated['form_default_tax_code_ids'] ?? []))))
+            : [];
+
         try {
             // One transaction: if the opening-balance post is rejected (locked
             // period, missing OBE account), the account creation rolls back too.
-            DB::transaction(function () use ($validated, $editing, $openingCents): void {
+            DB::transaction(function () use ($validated, $editing, $openingCents, $taxCodeIds): void {
                 $account = app(SaveAccount::class)->handle([
                     'code' => $validated['form_code'],
                     'name' => $validated['form_name'],
@@ -1237,17 +1251,28 @@ new #[Title('Chart of Accounts')] class extends Component {
             @endif
 
             @if ($this->showDefaultTaxCodeField)
-                <flux:select
-                    wire:model="form_default_tax_code_id"
-                    :label="__('Default tax code')"
-                    :description="__('Pre-selected tax code for transaction lines posting to this account.')"
-                    data-test="account-default-tax-code-select"
-                >
-                    <flux:select.option value="">{{ __('— None —') }}</flux:select.option>
-                    @foreach ($this->taxCodeOptions as $taxCode)
-                        <flux:select.option :value="$taxCode->id">{{ $taxCode->label() }} — {{ $taxCode->displayName() }}</flux:select.option>
-                    @endforeach
-                </flux:select>
+                <flux:field>
+                    <flux:label>{{ __('Default tax codes') }}</flux:label>
+                    <flux:dropdown>
+                        <flux:button
+                            variant="outline"
+                            icon:trailing="chevron-down"
+                            class="w-full justify-between font-normal"
+                            data-test="account-default-tax-code-select"
+                        >
+                            <span class="truncate">{{ $this->taxCodeOptions->whereIn('id', $form_default_tax_code_ids)->map->label()->implode(', ') ?: __('— None —') }}</span>
+                        </flux:button>
+                        <flux:menu>
+                            <flux:menu.checkbox.group wire:model.live="form_default_tax_code_ids">
+                                @foreach ($this->taxCodeOptions as $taxCode)
+                                    <flux:menu.checkbox value="{{ $taxCode->id }}" :disabled="count($form_default_tax_code_ids) === 2 && ! in_array($taxCode->id, $form_default_tax_code_ids)" keep-open>{{ $taxCode->label() }} — {{ $taxCode->displayName() }}</flux:menu.checkbox>
+                                @endforeach
+                            </flux:menu.checkbox.group>
+                        </flux:menu>
+                    </flux:dropdown>
+                    <flux:description>{{ __('Pre-selected on transaction lines posting to this account. Pick up to two (e.g. GST and QST) — each is applied separately on the line.') }}</flux:description>
+                    <flux:error name="form_default_tax_code_ids" />
+                </flux:field>
             @endif
 
             @if ($this->classOptions->isNotEmpty())

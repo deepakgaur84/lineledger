@@ -52,6 +52,8 @@ new #[Title('Sales Order')] class extends Component
 
     public string $customer_po = '';
 
+    public string $contract_contact = '';
+
     public string $ship_date = '';
 
     public string $ship_via = '';
@@ -103,6 +105,7 @@ new #[Title('Sales Order')] class extends Component
             $this->terms_id = $salesOrder->terms_id;
             $this->sales_rep_id = $salesOrder->sales_rep_id;
             $this->customer_po = $salesOrder->customer_po ?? '';
+            $this->contract_contact = $salesOrder->contract_contact ?? '';
             $this->ship_date = $salesOrder->ship_date?->toDateString() ?? '';
             $this->ship_via = $salesOrder->ship_via ?? '';
             $this->fob = $salesOrder->fob ?? '';
@@ -200,10 +203,11 @@ new #[Title('Sales Order')] class extends Component
             }
 
             // Picking an account fills a blank tax code from the account's
-            // default — never overwriting one already on the line, so item
-            // and contact defaults keep their existing precedence.
+            // defaults (up to two, e.g. GST and QST) — never overwriting one
+            // already on the line, so item and contact defaults keep their
+            // existing precedence.
             if (str_ends_with($key, '.account_id') && $value && empty($this->lines[$i]['tax_code_id'])) {
-                $this->lines[$i]['tax_code_id'] = TaxCode::defaultForSales(Account::find($value)?->default_tax_code_id);
+                [$this->lines[$i]['tax_code_id'], $this->lines[$i]['secondary_tax_code_id']] = TaxCode::accountDefaultsForSales($value);
             }
 
             $this->recalcLine($i);
@@ -350,6 +354,7 @@ new #[Title('Sales Order')] class extends Component
             'terms_id' => ['nullable', 'integer', Rule::exists('payment_terms', 'id')->where('company_id', $companyId)],
             'sales_rep_id' => ['nullable', 'integer', Rule::exists('contacts', 'id')->where('company_id', $companyId)->where('is_employee', true)],
             'customer_po' => ['nullable', 'string', 'max:100'],
+            'contract_contact' => ['nullable', 'string', 'max:100'],
             'ship_date' => ['nullable', 'date'],
             'ship_via' => ['nullable', 'string', 'max:255'],
             'fob' => ['nullable', 'string', 'max:255'],
@@ -381,6 +386,7 @@ new #[Title('Sales Order')] class extends Component
             'fob' => $validated['fob'] ?: null,
             'tracking_no' => $validated['tracking_no'] ?: null,
             'customer_po' => $validated['customer_po'] ?: null,
+            'contract_contact' => filled($validated['contract_contact']) ? trim($validated['contract_contact']) : null,
             'terms_id' => $validated['terms_id'] ?: null,
             'memo' => $validated['memo'] ?: null,
             'customer_message' => $validated['customer_message'] ?: null,
@@ -598,6 +604,7 @@ new #[Title('Sales Order')] class extends Component
             @endif
 
             <flux:input wire:model="customer_po" :label="__('Customer PO #')" data-test="sales-order-customer-po" />
+            <flux:input wire:model="contract_contact" :label="__('Contract signed with')" maxlength="100" data-test="sales-order-contract-contact" />
             <flux:input type="date" wire:model="ship_date" :label="__('Ship date')" data-test="sales-order-ship-date" />
             <flux:input wire:model="ship_via" :label="__('Ship via')" data-test="sales-order-ship-via" />
             <flux:input wire:model="fob" :label="__('FOB')" data-test="sales-order-fob" />

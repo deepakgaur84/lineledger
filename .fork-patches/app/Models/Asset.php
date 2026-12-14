@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 /**
  * @property ?CarbonInterface $in_service_date
  * @property ?CarbonInterface $disposed_at
+ * @property int $prior_depreciation_cents
  */
 #[Fillable([
     'company_id', 'asset_no', 'name', 'description', 'asset_category_id',
@@ -204,6 +205,7 @@ class Asset extends Model
             'status' => AssetStatus::class,
             'cost_cents' => 'integer',
             'salvage_value_cents' => 'integer',
+            'prior_depreciation_cents' => 'integer',
             'useful_life_months' => 'integer',
             'depreciation_method' => DepreciationMethod::class,
             'depreciation_rate' => 'decimal:3',
