@@ -4,6 +4,13 @@ name: ci-watchdog
 # If any failed, this run FAILS (GitHub emails the repo owner about failed scheduled runs) and
 # its summary names the run, the failed job and the error lines from its log. Issues are
 # disabled on this repo, so the run itself is the alert. A green run means all is well.
+#
+# SWITCH: OFF by default. Scheduled runs only do anything when the repository variable
+# CI_WATCHDOG_ENABLED is exactly `true`:
+#   turn on : gh variable set CI_WATCHDOG_ENABLED --body true
+#             (or Settings > Secrets and variables > Actions > Variables)
+#   turn off: gh variable set CI_WATCHDOG_ENABLED --body false   (or delete the variable)
+# A manual "Run workflow" always runs, whatever the switch says, so you can check on demand.
 on:
   schedule:
     - cron: '23 */4 * * *'
@@ -19,6 +26,7 @@ concurrency:
 
 jobs:
   check:
+    if: github.event_name == 'workflow_dispatch' || vars.CI_WATCHDOG_ENABLED == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check latest runs on main
