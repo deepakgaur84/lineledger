@@ -16,6 +16,15 @@ name: reapply-fork-patches
 #   4. Copies .fork-patches over their real paths (3-way merging any file the triggering
 #      push also changed), commits, pushes, and kicks off the docker build and the tests.
 #
+# UPSTREAM SYNC SWITCH — off by default. Merging upstream only happens when one of these is on:
+#   - the repository variable UPSTREAM_SYNC is set to "on" (Settings > Secrets and variables >
+#     Actions > Variables) — turns on the automatic merge for pushes and the daily check; set it
+#     to anything else, or delete it, to turn it off again; or
+#   - a one-off manual run with "Merge upstream changes now" ticked (Actions > this workflow >
+#     Run workflow).
+# With the switch off the workflow still reapplies .fork-patches on every push; it just never
+# fetches or merges upstream.
+#
 # Triggers: every push to main (a human upload, or a "Sync fork" that did work); a daily
 # check so upstream fixes arrive on their own; and a manual run. The job's own commits are
 # pushes to main too, which would trigger this workflow again, forever — skipping whenever
@@ -25,7 +34,12 @@ on:
     branches: [main]
   schedule:
     - cron: '17 3 * * *'   # 03:17 UTC daily (mid-afternoon in NZ)
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      sync_upstream:
+        description: 'Merge upstream changes now (one-off; ignores the UPSTREAM_SYNC variable)'
+        type: boolean
+        default: false
 
 env:
   UPSTREAM_REPO: lineledger/lineledger
@@ -125,10 +139,20 @@ jobs:
 
       - name: Check whether upstream has anything we haven't merged
         id: upstream
+        env:
+          SYNC_VARIABLE: ${{ vars.UPSTREAM_SYNC }}
+          SYNC_MANUAL: ${{ github.event_name == 'workflow_dispatch' && inputs.sync_upstream }}
         # Read-only. Split out of the merge so the backup below can be made BEFORE the merge
         # and only when there is one: it fetches upstream and records whether we are behind.
         run: |
           set -euo pipefail
+
+          if [ "$SYNC_VARIABLE" != "on" ] && [ "$SYNC_MANUAL" != "true" ]; then
+            echo "Upstream sync is switched off (repository variable UPSTREAM_SYNC is not 'on' and this is not a manual sync run) — not merging upstream."
+            echo "behind=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           upstream_url="${UPSTREAM_URL:-https://github.com/${UPSTREAM_REPO}.git}"
           git remote remove upstream 2>/dev/null || true
           git remote add upstream "$upstream_url"
