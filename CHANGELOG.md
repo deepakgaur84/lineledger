@@ -9,6 +9,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Filters, columns and downloads on the Journal Entries list.** Narrow the journal by
+  period or your own start and end dates, account, type (what created the entry), who
+  posted it and status. Each filter in use shows as a tag you can remove, and filters and
+  sorting stay in the address, so a view can be bookmarked. **Columns** adds the name,
+  accounts, posted date and who voided an entry and when, and is remembered per user and
+  organization. **Show lines** lists each entry's accounts with debits and credits, like
+  the General Ledger. **Download** saves every matching entry as CSV or Excel, for members
+  who may print. Members who can't open pay runs still see payroll entries as "Payroll",
+  with no accounts or lines.
+
+## [1.5.6] - 2026-12-14
+
+**Highlights.** Global search finds documents by amount, date, account, contact and
+line description, and covers every kind of document. Mixed-use expenses can book only
+their business share, with GST/HST and QST input tax credits prorated. A statement
+import can be undone, a fixed asset takes the depreciation already recorded before it
+was added, and credit card CSV imports ask how the file signs charges. Invoice and
+statement emails now go out From the configured address, so SMTP logins stop refusing
+them, and the Opening balances fixed-asset and inventory imports no longer fail. Two
+migrations, no backfills, and one new optional setting, `MAIL_NO_REPLY_ADDRESS`. See
+`UPGRADING.md`.
+
+### Added
+
+- **Global search finds amounts, dates and more.** The ⌘K search box now finds a
+  document by its amount (`4405.44`, `$4,405.44`, or `4405` for anything in that
+  dollar), including a line's amount, and by its date (`2026-10-27`, or `2026-10`
+  for the month). Several words must all match, so `fortis 2026-10` finds Fortis's
+  October cheques. It also searches the bank or payment account, the linked
+  contact, references and line descriptions, and now covers expenses, sales
+  receipts, estimates, sales orders, purchase orders, vendor credits, transfers and
+  payroll cheques. Each row shows the date, who it is for, the bank account or memo,
+  a translated status and the amount. A document's number or an exact amount comes
+  up as a **Best match** on top; ↑/↓ and Enter move through and open results; and
+  **View all** opens the list page filtered the same way, since the list pages'
+  own search boxes now search the same fields. A journal entry that a document
+  posted only matches on its entry number, so it no longer repeats the document.
+
 - **Business use of mixed-use expenses.** For a cost that is only partly business,
   such as a home phone used 60% for work. Switch on **Business use of expenses** in
   the organization's Features, then give an Expense account a **Business use %** in
@@ -2871,7 +2909,8 @@ general ledger as the single source of truth.
   set them only if you're moving to object storage, then run
   `php artisan storage:check`. See the README's **Object storage** section.
 
-[Unreleased]: https://github.com/lineledger/lineledger/compare/v1.5.5...HEAD
+[Unreleased]: https://github.com/lineledger/lineledger/compare/v1.5.6...HEAD
+[1.5.6]: https://github.com/lineledger/lineledger/compare/v1.5.5...v1.5.6
 [1.5.5]: https://github.com/lineledger/lineledger/compare/v1.5.4...v1.5.5
 [1.5.4]: https://github.com/lineledger/lineledger/compare/v1.5.3...v1.5.4
 [1.5.3]: https://github.com/lineledger/lineledger/compare/v1.5.2...v1.5.3
