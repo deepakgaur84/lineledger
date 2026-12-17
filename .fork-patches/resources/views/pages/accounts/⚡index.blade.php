@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Database\Eloquent\Builder;
+use App\Livewire\Concerns\DeletesListRecords;
 use App\Actions\Accounting\MergeAccounts;
 use App\Actions\Accounting\PostAccountOpeningBalance;
 use App\Actions\Accounting\SaveAccount;
@@ -12,7 +14,6 @@ use App\Enums\PermissionAction;
 use App\Exceptions\Posting\PeriodLockedException;
 use App\Livewire\Attributes\Requires;
 use App\Livewire\Attributes\RequiresSave;
-use App\Livewire\Concerns\DeletesListRecords;
 use App\Livewire\Concerns\HoldsEditLock;
 use App\Livewire\Concerns\RemembersGridColumns;
 use App\Models\Account;
@@ -24,12 +25,11 @@ use App\Rules\MoneyString;
 use App\Rules\ValidAccountParent;
 use App\Services\Migration\Importers\ChartOfAccountsImporter;
 use App\Services\Reporting\ReportCalculator;
-use App\Support\Access\CurrentViewer;
 use App\Support\Gifi\GifiCatalog;
 use App\Support\Money;
 use App\Support\Tax\BusinessUseShare;
+use App\Support\Access\CurrentViewer;
 use Flux\Flux;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -40,8 +40,7 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
-new #[Title('Chart of Accounts')] class extends Component
-{
+new #[Title('Chart of Accounts')] class extends Component {
     use DeletesListRecords;
 
     protected function listRecordQuery(): Builder
