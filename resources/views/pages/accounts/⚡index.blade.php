@@ -1,7 +1,5 @@
 <?php
 
-use Illuminate\Database\Eloquent\Builder;
-use App\Livewire\Concerns\DeletesListRecords;
 use App\Actions\Accounting\MergeAccounts;
 use App\Actions\Accounting\PostAccountOpeningBalance;
 use App\Actions\Accounting\SaveAccount;
@@ -14,23 +12,24 @@ use App\Enums\PermissionAction;
 use App\Exceptions\Posting\PeriodLockedException;
 use App\Livewire\Attributes\Requires;
 use App\Livewire\Attributes\RequiresSave;
+use App\Livewire\Concerns\DeletesListRecords;
 use App\Livewire\Concerns\HoldsEditLock;
 use App\Livewire\Concerns\RemembersGridColumns;
 use App\Models\Account;
 use App\Models\Classification;
 use App\Models\Company;
-use App\Models\GridPreference;
 use App\Models\Location;
 use App\Models\TaxCode;
 use App\Rules\MoneyString;
 use App\Rules\ValidAccountParent;
 use App\Services\Migration\Importers\ChartOfAccountsImporter;
 use App\Services\Reporting\ReportCalculator;
+use App\Support\Access\CurrentViewer;
 use App\Support\Gifi\GifiCatalog;
 use App\Support\Money;
 use App\Support\Tax\BusinessUseShare;
-use App\Support\Access\CurrentViewer;
 use Flux\Flux;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -41,7 +40,8 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
-new #[Title('Chart of Accounts')] class extends Component {
+new #[Title('Chart of Accounts')] class extends Component
+{
     use DeletesListRecords;
 
     protected function listRecordQuery(): Builder
@@ -87,6 +87,12 @@ new #[Title('Chart of Accounts')] class extends Component {
      * @var array<int, int>
      */
     public array $form_default_tax_code_ids = [];
+
+    /**
+     * Business use % of an Expense account (mixed-use costs), shown while the
+     * company tracks business use. Blank means 100%.
+     */
+    public string $form_business_use_percent = '';
 
     public ?int $form_default_class_id = null;
 
@@ -172,6 +178,7 @@ new #[Title('Chart of Accounts')] class extends Component {
         $this->form_cash_flow_activity = $account->cash_flow_activity?->value;
         $this->form_gifi_code = $account->gifi_code;
         $this->form_default_tax_code_ids = array_values(array_filter([$account->default_tax_code_id, $account->default_secondary_tax_code_id]));
+        $this->form_business_use_percent = $account->business_use_percent !== null ? BusinessUseShare::label($account->business_use_percent) : '';
         $this->form_default_class_id = $account->default_class_id;
         $this->form_default_location_id = $account->default_location_id;
         $this->form_currency_code = $account->currency_code;
@@ -247,6 +254,7 @@ new #[Title('Chart of Accounts')] class extends Component {
                 'integer', 'distinct',
                 Rule::exists('tax_codes', 'id')->where('company_id', $this->company->id),
             ],
+            'form_business_use_percent' => ['nullable', 'numeric', 'gt:0', 'max:100'],
             'form_default_class_id' => [
                 'nullable', 'integer',
                 Rule::exists('classifications', 'id')->where('company_id', $this->company->id),
@@ -295,6 +303,9 @@ new #[Title('Chart of Accounts')] class extends Component {
                     'cash_flow_activity' => $validated['form_cash_flow_activity'] ?: null,
                     'default_tax_code_id' => $taxCodeIds[0] ?? null,
                     'default_secondary_tax_code_id' => $taxCodeIds[1] ?? null,
+                    // Sent only while the field shows, so switching business use
+                    // off in settings never clears a percent on save.
+                    ...($this->showBusinessUseField ? ['business_use_percent' => ($validated['form_business_use_percent'] ?? '') !== '' ? $validated['form_business_use_percent'] : null] : []),
                     'default_class_id' => $validated['form_default_class_id'] ?: null,
                     'default_location_id' => $validated['form_default_location_id'] ?: null,
                     ...($this->company->supports(JurisdictionCapability::GifiCodeMapping) ? ['gifi_code' => $validated['form_gifi_code'] ?: null] : []),
@@ -764,6 +775,17 @@ new #[Title('Chart of Accounts')] class extends Component {
     }
 
     /**
+     * The Business use % field shows for Expense accounts while the company
+     * tracks business use of mixed-use expenses.
+     */
+    #[Computed]
+    public function showBusinessUseField(): bool
+    {
+        return $this->company->tracksBusinessUse()
+            && AccountSubtype::tryFrom($this->form_subtype)?->type() === AccountType::Expense;
+    }
+
+    /**
      * Active classes for the account's default-class select.
      *
      * @return \Illuminate\Support\Collection<int, Classification>
@@ -968,7 +990,7 @@ new #[Title('Chart of Accounts')] class extends Component {
         $this->reset([
             'form_code', 'form_name', 'form_subtype',
             'form_parent_id', 'form_description', 'form_cash_flow_activity',
-            'form_gifi_code', 'form_default_tax_code_ids', 'form_default_class_id', 'form_default_location_id', 'form_currency_code',
+            'form_gifi_code', 'form_default_tax_code_ids', 'form_business_use_percent', 'form_default_class_id', 'form_default_location_id', 'form_currency_code',
             'form_is_active', 'form_use_in_transfers', 'form_use_for_expenses', 'editingId',
             'form_opening_balance', 'form_opening_balance_as_of',
         ]);
@@ -1099,7 +1121,7 @@ new #[Title('Chart of Accounts')] class extends Component {
                                         @if ($depth > 0)
                                             <span class="me-1 text-muted-foreground" aria-hidden="true">&rsaquo;</span>
                                         @endif
-                                        <a href="{{ $ledgerUrl }}" wire:navigate class="hover:underline" title="{{ __('View ledger') }}">{{ $account->displayName() }}</a>
+                                        <a href="{{ $ledgerUrl }}" wire:navigate class="hover:underline" title="{{ filled($account->description) ? $account->description : __('View ledger') }}" data-test="account-name-link">{{ $account->displayName() }}</a>
                                         @if ($account->is_system)
                                             <flux:badge color="zinc" size="sm" class="ms-2">{{ __('System') }}</flux:badge>
                                         @endif
@@ -1264,6 +1286,20 @@ new #[Title('Chart of Accounts')] class extends Component {
                     <flux:description>{{ __('Pre-selected on transaction lines posting to this account. Pick up to two (e.g. GST and QST) — each is applied separately on the line.') }}</flux:description>
                     <flux:error name="form_default_tax_code_ids" />
                 </flux:field>
+            @endif
+
+            @if ($this->showBusinessUseField)
+                <flux:input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    max="100"
+                    wire:model="form_business_use_percent"
+                    :label="__('Business use %')"
+                    :description="__('For a mixed-use cost, such as a home phone used 60% for work. Lines posting here book only this share of the receipt, and claim only this share of its sales tax. Blank means 100%.')"
+                    placeholder="100"
+                    data-test="account-business-use-input"
+                />
             @endif
 
             @if ($this->classOptions->isNotEmpty())

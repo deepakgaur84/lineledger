@@ -107,6 +107,18 @@ final class SaveAccount
                 }
             }
 
+            // Business use % (mixed-use expenses). Kept only on an Expense
+            // account; any other type has it cleared, retyped away included.
+            $effectiveType = $typeLocked ? $account->type : $subtype->type();
+
+            if (array_key_exists('business_use_percent', $data)) {
+                $attributes['business_use_percent'] = BusinessUseShare::normalize($data['business_use_percent']);
+            }
+
+            if ($effectiveType !== AccountType::Expense) {
+                $attributes['business_use_percent'] = null;
+            }
+
             if (! $typeLocked) {
                 $attributes['subtype'] = $subtype;
                 $attributes['type'] = $subtype->type();
