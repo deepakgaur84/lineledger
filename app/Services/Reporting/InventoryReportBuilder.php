@@ -58,7 +58,7 @@ class InventoryReportBuilder
         $layers = DB::table('stock_layers')
             ->where('company_id', $company->id)
             ->groupBy('item_id')
-            ->selectRaw('item_id, SUM(qty_remaining) as qty, SUM(qty_remaining * unit_cost_cents) as value')
+            ->selectRaw('item_id, SUM(qty_remaining) as qty, SUM(qty_remaining * COALESCE(unit_cost_cents_precise, unit_cost_cents)) as value')
             ->get()
             ->keyBy('item_id');
 

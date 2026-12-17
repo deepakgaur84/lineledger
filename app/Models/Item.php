@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'company_id', 'name', 'sku', 'description', 'type', 'item_category_id',
     'income_account_id', 'expense_account_id',
     'track_inventory', 'inventory_asset_account_id', 'cogs_account_id',
-    'reorder_point', 'qty_on_hand_cached', 'unit_cost_cents_cached',
+    'reorder_point', 'qty_on_hand_cached', 'unit_cost_cents_cached', 'unit_cost_cents_precise_cached',
     'default_price_cents', 'default_tax_code_id', 'default_secondary_tax_code_id', 'is_active',
 ])]
 class Item extends Model
@@ -116,6 +116,14 @@ class Item extends Model
     }
 
     /**
+     * Fork: the average unit cost in cents, with any fraction of a cent (4-decimal prices).
+     */
+    public function unitCostCentsExact(): float
+    {
+        return (float) ($this->unit_cost_cents_precise_cached ?? $this->unit_cost_cents_cached);
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -128,6 +136,7 @@ class Item extends Model
             'reorder_point' => 'decimal:4',
             'qty_on_hand_cached' => 'decimal:4',
             'unit_cost_cents_cached' => 'integer',
+            'unit_cost_cents_precise_cached' => 'decimal:6',
         ];
     }
 }

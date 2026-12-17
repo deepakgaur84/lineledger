@@ -306,7 +306,7 @@ new #[Title('Bill')] class extends Component {
                         </td>
                         <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->name }}</td>
                         <td class="px-4 py-2 text-right">{{ rtrim(rtrim((string) $line->quantity, '0'), '.') }}</td>
-                        <td class="px-4 py-2 text-right font-mono">{{ number_format($line->unit_price_cents / 100, 2) }}</td>
+                        <td class="px-4 py-2 text-right font-mono">{{ number_format($line->unitPriceUnits(), $line->unitPriceDecimals()) }}</td>
                         <td class="px-4 py-2 text-muted-foreground">
                             {{ optional($line->taxCode)->label() }}
                             @if ($line->secondaryTaxCode)

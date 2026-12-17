@@ -148,7 +148,7 @@
                     @if ($settings->show_tax_column)
                         <td>{{ optional($line->taxCode)->label() }}</td>
                     @endif
-                    <td class="num">{{ \App\Support\DocumentNumbers::number($line->unit_price_cents / 100, 2) }}</td>
+                    <td class="num">{{ \App\Support\DocumentNumbers::number($line->unitPriceUnits(), $line->unitPriceDecimals()) }}</td>
                     <td class="num">{{ \App\Support\DocumentNumbers::number($line->line_subtotal_cents / 100, 2) }}</td>
                 </tr>
             @endforeach

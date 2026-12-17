@@ -1,6 +1,8 @@
 @props([
     'model',
     'modifiers' => '.live',
+    // Fork: places the in-cell calculator rounds to (4 for unit prices such as 0.0125).
+    'decimals' => 2,
 ])
 
 {{--
@@ -23,7 +25,7 @@
     too. See [[blade-directive-in-flux-tag-backtracking]].
 --}}
 @php($attributes = $attributes->merge(['wire:model'.$modifiers => $model]))
-<div x-data="amountCalculator" @click.outside="showTape = false" class="relative">
+<div x-data="amountCalculator({ decimals: {{ (int) $decimals }} })" @click.outside="showTape = false" class="relative">
     <flux:input
         x-ref="input"
         inputmode="decimal"

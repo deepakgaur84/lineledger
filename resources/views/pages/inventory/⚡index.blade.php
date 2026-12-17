@@ -49,7 +49,7 @@ new #[Title('Inventory')] class extends Component {
         return (int) Item::query()
             ->where('track_inventory', true)
             ->get()
-            ->sum(fn ($i) => (int) round((float) $i->qty_on_hand_cached * (int) $i->unit_cost_cents_cached));
+            ->sum(fn ($i) => (int) round((float) $i->qty_on_hand_cached * $i->unitCostCentsExact()));
     }
 }; ?>
 
@@ -81,7 +81,7 @@ new #[Title('Inventory')] class extends Component {
     <div class="space-y-3 lg:hidden">
         @forelse ($this->items as $item)
             @php($qty = (float) $item->qty_on_hand_cached)
-            @php($value = (int) round($qty * (int) $item->unit_cost_cents_cached))
+            @php($value = (int) round($qty * $item->unitCostCentsExact()))
             <a href="{{ route('inventory.item-history', [$company, $item]) }}" class="block rounded-lg border border-border p-4" data-test="inventory-card">
                 <div class="flex items-center justify-between gap-2">
                     <span class="font-medium">{{ $item->name }}</span>
@@ -116,7 +116,7 @@ new #[Title('Inventory')] class extends Component {
             <tbody class="divide-y divide-border">
                 @forelse ($this->items as $item)
                     @php($qty = (float) $item->qty_on_hand_cached)
-                    @php($value = (int) round($qty * (int) $item->unit_cost_cents_cached))
+                    @php($value = (int) round($qty * $item->unitCostCentsExact()))
                     <tr>
                         <td class="px-4 py-2">
                             <a href="{{ route('inventory.item-history', [$company, $item]) }}" class="text-foreground hover:underline">
@@ -128,7 +128,7 @@ new #[Title('Inventory')] class extends Component {
                         </td>
                         <td class="px-4 py-2 text-muted-foreground font-mono">{{ $item->sku ?: '—' }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ rtrim(rtrim(number_format($qty, 4, '.', ''), '0'), '.') }}</td>
-                        <td class="px-4 py-2 text-right font-mono">{{ number_format($item->unit_cost_cents_cached / 100, 2) }}</td>
+                        <td class="px-4 py-2 text-right font-mono">{{ number_format($item->unitCostCentsExact() / 100, $item->unit_cost_cents_precise_cached !== null ? 4 : 2) }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($value / 100, 2) }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ $item->reorder_point !== null ? rtrim(rtrim(number_format((float) $item->reorder_point, 4, '.', ''), '0'), '.') : '—' }}</td>
                         <td class="px-4 py-2 text-right">

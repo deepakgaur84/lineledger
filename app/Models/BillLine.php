@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 #[Fillable([
     'bill_id', 'item_id', 'purchase_order_line_id', 'account_id', 'description',
-    'quantity', 'unit_price_cents', 'line_discount_cents', 'line_discount_pct', 'tax_code_id', 'secondary_tax_code_id', 'secondary_tax_cents', 'secondary_tax_override_cents',
+    'quantity', 'unit_price_cents', 'unit_price_cents_precise', 'line_discount_cents', 'line_discount_pct', 'tax_code_id', 'secondary_tax_code_id', 'secondary_tax_cents', 'secondary_tax_override_cents',
     'line_subtotal_cents', 'line_tax_cents', 'tax_override_cents', 'line_total_cents', 'line_order',
     'class_id', 'location_id', 'fund_id',
     'business_use_percent', 'full_amount_cents',
@@ -86,6 +86,24 @@ class BillLine extends Model
     }
 
     /**
+     * Fork: the unit price in currency units, exact when it has sub-cent places.
+     */
+    public function unitPriceUnits(): float
+    {
+        return $this->unit_price_cents_precise !== null
+            ? (float) $this->unit_price_cents_precise / 100
+            : (int) $this->unit_price_cents / 100;
+    }
+
+    /**
+     * Fork: places to show the unit price with — four when it is a sub-cent price.
+     */
+    public function unitPriceDecimals(): int
+    {
+        return $this->unit_price_cents_precise !== null ? 4 : 2;
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -93,6 +111,7 @@ class BillLine extends Model
         return [
             'quantity' => 'decimal:4',
             'unit_price_cents' => 'integer',
+            'unit_price_cents_precise' => 'decimal:6',
             'line_discount_cents' => 'integer',
             'line_discount_pct' => 'decimal:4',
             'line_subtotal_cents' => 'integer',

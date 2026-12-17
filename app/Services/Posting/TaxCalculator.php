@@ -3,6 +3,7 @@
 namespace App\Services\Posting;
 
 use App\Models\TaxCode;
+use App\Support\PrecisePrice;
 
 /**
  * Computes line subtotal/tax/total cents from raw decimal-string quantity,
@@ -37,10 +38,17 @@ class TaxCalculator
         int $markupCents = 0,
         ?string $markupPct = null,
         ?TaxCode $secondaryTaxCode = null,
+        ?string $unitPriceCentsPrecise = null,
     ): array {
         // Quantity supports up to 4 decimals — scale to int math
         $qtyScaled = (int) round(((float) $quantity) * 10000);
         $gross = (int) intdiv($qtyScaled * $unitPriceCents, 10000);
+
+        // Fork: a unit price with sub-cent places (0.0125) is held as cents with
+        // fractions; the line is then quantity × that, rounded to whole cents.
+        if ($unitPriceCentsPrecise !== null) {
+            $gross = PrecisePrice::lineCents($quantity, $unitPriceCentsPrecise);
+        }
 
         $markup = $markupPct !== null && $markupPct !== ''
             ? (int) round($gross * ((float) $markupPct) / 100)

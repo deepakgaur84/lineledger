@@ -23,6 +23,7 @@ use App\Services\Inventory\MovementContext;
 use App\Services\Reconciliation\BankReconciliationLockGuard;
 use App\Services\Tax\TaxPeriodLockGuard;
 use App\Support\Currency;
+use App\Support\PrecisePrice;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -482,6 +483,13 @@ class BillPoster
 
             $unitCostCents = (int) round($base / $qty);
 
+            // Fork: a 4-decimal unit price keeps the exact cost per unit, and the receipt is
+            // valued at exactly what the bill posts, so stock never drifts from the ledger.
+            // Bills priced in whole cents follow the original path unchanged.
+            $precise = $line->unit_price_cents_precise !== null
+                ? PrecisePrice::fractionOrNull($base / $qty)
+                : null;
+
             $ctx = MovementContext::for(
                 $bill->bill_date,
                 Bill::class,
@@ -491,7 +499,7 @@ class BillPoster
                 "Bill {$bill->bill_no}",
             );
 
-            $costing->recordReceipt($item, (string) $line->quantity, $unitCostCents, $ctx);
+            $costing->recordReceipt($item, (string) $line->quantity, $unitCostCents, $ctx, $precise, $precise !== null ? $base : null);
         }
     }
 

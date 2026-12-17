@@ -5,6 +5,7 @@ namespace App\Services\Inventory;
 use App\Exceptions\Inventory\InsufficientStockException;
 use App\Models\Item;
 use App\Models\StockMovement;
+use App\Support\PrecisePrice;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -19,24 +20,30 @@ use RuntimeException;
  */
 class WeightedAverageCostingService implements InventoryCostingService
 {
-    public function recordReceipt(Item $item, string $qty, int $unitCostCents, MovementContext $ctx): StockMovement
+    public function recordReceipt(Item $item, string $qty, int $unitCostCents, MovementContext $ctx, ?string $unitCostCentsPrecise = null, ?int $totalCostCents = null): StockMovement
     {
         if ((float) $qty <= 0) {
             throw new RuntimeException('Receipt qty must be positive.');
         }
 
-        return DB::transaction(function () use ($item, $qty, $unitCostCents, $ctx) {
+        return DB::transaction(function () use ($item, $qty, $unitCostCents, $ctx, $unitCostCentsPrecise, $totalCostCents) {
             $item->refresh();
 
             $oldQty = (float) $item->qty_on_hand_cached;
-            $oldAvg = (int) $item->unit_cost_cents_cached;
+            $oldAvg = (float) ($item->unit_cost_cents_precise_cached ?? $item->unit_cost_cents_cached);
             $recvQty = (float) $qty;
-            $totalCost = (int) round($recvQty * $unitCostCents);
+            $totalCost = $totalCostCents ?? (int) round($recvQty * (float) ($unitCostCentsPrecise ?? $unitCostCents));
 
             $newQty = $oldQty + $recvQty;
             $newAvg = $newQty > 0
-                ? (int) round(($oldQty * $oldAvg + $totalCost) / $newQty)
-                : 0;
+                ? ($oldQty * $oldAvg + $totalCost) / $newQty
+                : 0.0;
+
+            // Whole-cent stock keeps the long-standing whole-cent average; once a cost
+            // carries a fraction of a cent (4-decimal prices) the exact average is kept.
+            if ($unitCostCentsPrecise === null && $item->unit_cost_cents_precise_cached === null) {
+                $newAvg = (float) round($newAvg);
+            }
 
             $movement = StockMovement::create([
                 'company_id' => $item->company_id,
@@ -44,6 +51,7 @@ class WeightedAverageCostingService implements InventoryCostingService
                 'movement_date' => $ctx->movementDate->toDateString(),
                 'qty_change' => $qty,
                 'unit_cost_cents' => $unitCostCents,
+                'unit_cost_cents_precise' => $unitCostCentsPrecise,
                 'total_cost_cents' => $totalCost,
                 'source_type' => $ctx->sourceType,
                 'source_id' => $ctx->sourceId,
@@ -54,7 +62,8 @@ class WeightedAverageCostingService implements InventoryCostingService
 
             $item->forceFill([
                 'qty_on_hand_cached' => $newQty,
-                'unit_cost_cents_cached' => $newAvg,
+                'unit_cost_cents_cached' => (int) round($newAvg),
+                'unit_cost_cents_precise_cached' => PrecisePrice::fractionOrNull($newAvg),
             ])->save();
 
             return $movement;
@@ -77,7 +86,7 @@ class WeightedAverageCostingService implements InventoryCostingService
                 throw InsufficientStockException::for($item, $qty, (string) $item->qty_on_hand_cached);
             }
 
-            $avg = (int) $item->unit_cost_cents_cached;
+            $avg = (float) ($item->unit_cost_cents_precise_cached ?? $item->unit_cost_cents_cached);
             $costCents = (int) round($issueQty * $avg);
 
             $movement = StockMovement::create([
@@ -85,7 +94,8 @@ class WeightedAverageCostingService implements InventoryCostingService
                 'item_id' => $item->id,
                 'movement_date' => $ctx->movementDate->toDateString(),
                 'qty_change' => '-'.ltrim($qty, '-'),
-                'unit_cost_cents' => $avg,
+                'unit_cost_cents' => (int) round($avg),
+                'unit_cost_cents_precise' => PrecisePrice::fractionOrNull($avg),
                 'total_cost_cents' => -$costCents,
                 'source_type' => $ctx->sourceType,
                 'source_id' => $ctx->sourceId,
@@ -120,6 +130,7 @@ class WeightedAverageCostingService implements InventoryCostingService
                 'movement_date' => $ctx?->movementDate?->toDateString() ?? $movement->movement_date->toDateString(),
                 'qty_change' => bcmul((string) $movement->qty_change, '-1', 4),
                 'unit_cost_cents' => $movement->unit_cost_cents,
+                'unit_cost_cents_precise' => $movement->unit_cost_cents_precise,
                 'total_cost_cents' => -$movement->total_cost_cents,
                 'source_type' => $ctx?->sourceType ?? $movement->source_type,
                 'source_id' => $ctx?->sourceId ?? $movement->source_id,
@@ -155,15 +166,19 @@ class WeightedAverageCostingService implements InventoryCostingService
         $live = $this->stripReversedPairs($movements);
 
         $qty = 0.0;
-        $avgCents = 0;
+        $avgCents = 0.0;
+        $exact = false;
 
         foreach ($live as $m) {
+            $exact = $exact || $m->unit_cost_cents_precise !== null;
+
             $mQty = (float) $m->qty_change;
             if ($mQty > 0) {
                 $newQty = $qty + $mQty;
                 $avgCents = $newQty > 0
-                    ? (int) round(($qty * $avgCents + (float) $m->total_cost_cents) / $newQty)
-                    : 0;
+                    ? ($qty * $avgCents + (float) $m->total_cost_cents) / $newQty
+                    : 0.0;
+                $avgCents = $exact ? $avgCents : (float) round($avgCents);
                 $qty = $newQty;
             } else {
                 $qty += $mQty; // qty decreases; avg unchanged
@@ -172,7 +187,8 @@ class WeightedAverageCostingService implements InventoryCostingService
 
         $item->forceFill([
             'qty_on_hand_cached' => $qty,
-            'unit_cost_cents_cached' => $avgCents,
+            'unit_cost_cents_cached' => (int) round($avgCents),
+            'unit_cost_cents_precise_cached' => PrecisePrice::fractionOrNull($avgCents),
         ])->save();
     }
 

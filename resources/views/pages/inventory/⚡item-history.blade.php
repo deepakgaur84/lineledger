@@ -50,7 +50,7 @@ new #[Title('Item history')] class extends Component {
         </div>
         <div class="text-right">
             <flux:heading size="lg" class="font-mono">{{ rtrim(rtrim(number_format((float) $item->qty_on_hand_cached, 4, '.', ''), '0'), '.') }}</flux:heading>
-            <flux:text class="text-muted-foreground">{{ __('on hand @') }} {{ number_format($item->unit_cost_cents_cached / 100, 2) }}/unit</flux:text>
+            <flux:text class="text-muted-foreground">{{ __('on hand @') }} {{ number_format($item->unitCostCentsExact() / 100, $item->unit_cost_cents_precise_cached !== null ? 4 : 2) }}/unit</flux:text>
         </div>
     </div>
 
@@ -83,7 +83,7 @@ new #[Title('Item history')] class extends Component {
                         <td class="px-4 py-2 text-right font-mono @if ((float) $m->qty_change > 0) text-emerald-600 dark:text-emerald-400 @else text-red-600 dark:text-red-400 @endif">
                             {{ rtrim(rtrim(number_format((float) $m->qty_change, 4, '.', ''), '0'), '.') }}
                         </td>
-                        <td class="px-4 py-2 text-right font-mono">{{ number_format($m->unit_cost_cents / 100, 2) }}</td>
+                        <td class="px-4 py-2 text-right font-mono">{{ number_format((float) ($m->unit_cost_cents_precise ?? $m->unit_cost_cents) / 100, $m->unit_cost_cents_precise !== null ? 4 : 2) }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($m->total_cost_cents / 100, 2) }}</td>
                         <td class="px-4 py-2 text-muted-foreground">{{ $m->notes }}</td>
                     </tr>

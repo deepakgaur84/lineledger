@@ -20,11 +20,13 @@ use App\Models\Location;
 use App\Models\PaymentTerm;
 use App\Models\TaxCode;
 use App\Rules\MoneyString;
+use App\Rules\PriceString;
 use App\Services\AttachmentService;
 use App\Services\Posting\BillPoster;
 use App\Services\Posting\DocumentNumberGenerator;
 use App\Services\Posting\TaxCalculator;
 use App\Support\Money;
+use App\Support\PrecisePrice;
 use App\Support\Quantity;
 use App\Support\Tax\LineTaxBreakdown;
 use App\Support\Tax\LineTaxOverrides;
@@ -138,7 +140,7 @@ new #[Title('Bill')] class extends Component
                 'account_id' => $l->account_id,
                 'description' => $l->description ?? '',
                 'quantity' => Quantity::format($l->quantity),
-                'unit_price' => Money::fromCents((int) $l->unit_price_cents)->toDecimalString(),
+                'unit_price' => PrecisePrice::display((int) $l->unit_price_cents, $l->unit_price_cents_precise),
                 'discount_pct' => $l->line_discount_pct !== null ? rtrim(rtrim((string) $l->line_discount_pct, '0'), '.') : '',
                 'business_use_percent' => self::businessUseInput($l->business_use_percent),
                 'receipt_subtotal' => (int) ($l->full_amount_cents ?? $l->line_subtotal_cents),
@@ -201,7 +203,7 @@ new #[Title('Bill')] class extends Component
             'account_id' => $l->account_id,
             'description' => $l->description ?? '',
             'quantity' => Quantity::format($l->quantity),
-            'unit_price' => Money::fromCents((int) $l->unit_price_cents)->toDecimalString(),
+            'unit_price' => PrecisePrice::display((int) $l->unit_price_cents, $l->unit_price_cents_precise),
             'discount_pct' => $l->line_discount_pct !== null ? rtrim(rtrim((string) $l->line_discount_pct, '0'), '.') : '',
             'business_use_percent' => self::businessUseInput($l->business_use_percent),
             'receipt_subtotal' => (int) ($l->full_amount_cents ?? $l->line_subtotal_cents),
@@ -420,11 +422,10 @@ new #[Title('Bill')] class extends Component
         $qty = $line['quantity'] === '' ? '0' : $line['quantity'];
         $price = $line['unit_price'] === '' ? '0' : $line['unit_price'];
 
-        try {
-            $unitCents = Money::fromString($price)->cents;
-        } catch (Throwable) {
-            $unitCents = 0;
-        }
+        // Fork: a unit price may have up to four decimals (0.0125).
+        $parsedPrice = PrecisePrice::tryParse($price);
+        $unitCents = $parsedPrice !== null ? PrecisePrice::toCents($parsedPrice) : 0;
+        $unitPrecise = $parsedPrice !== null ? PrecisePrice::sidecar($parsedPrice) : null;
 
         $taxCode = $line['tax_code_id'] ? TaxCode::find($line['tax_code_id']) : null;
         $secondaryTaxCode = ($line['secondary_tax_code_id'] ?? null) ? TaxCode::find($line['secondary_tax_code_id']) : null;
@@ -435,7 +436,7 @@ new #[Title('Bill')] class extends Component
 
         $discountPct = ($line['discount_pct'] ?? '') === '' ? null : $line['discount_pct'];
 
-        $totals = $calc->line($qty, $unitCents, $taxCode, 0, $discountPct, 0, null, $secondaryTaxCode);
+        $totals = $calc->line($qty, $unitCents, $taxCode, 0, $discountPct, 0, null, $secondaryTaxCode, $unitPrecise);
 
         // A typed amount per selected tax code wins over that code's calculated
         // tax. Keyed by code, so pruning drops the amount of a code just unticked
@@ -607,7 +608,7 @@ new #[Title('Bill')] class extends Component
             'lines.*.account_id' => ['required', 'integer', Rule::exists('accounts', 'id')->where('company_id', $companyId)],
             'lines.*.description' => ['nullable', 'string'],
             'lines.*.quantity' => ['required', 'numeric', 'min:0'],
-            'lines.*.unit_price' => ['required', 'string', new MoneyString],
+            'lines.*.unit_price' => ['required', 'string', new PriceString],
             'lines.*.discount_pct' => ['nullable', 'numeric', 'between:0,100'],
             'lines.*.tax_code_id' => ['nullable', 'integer', Rule::exists('tax_codes', 'id')->where('company_id', $companyId)],
             'lines.*.secondary_tax_code_id' => ['nullable', 'integer', Rule::exists('tax_codes', 'id')->where('company_id', $companyId)],
@@ -635,7 +636,8 @@ new #[Title('Bill')] class extends Component
                 'account_id' => $line['account_id'],
                 'description' => $line['description'] ?? '',
                 'quantity' => $line['quantity'],
-                'unit_price_cents' => Money::fromString($line['unit_price'])->cents,
+                'unit_price_cents' => PrecisePrice::toCents((string) PrecisePrice::tryParse($line['unit_price'])),
+                'unit_price_cents_precise' => PrecisePrice::sidecar((string) PrecisePrice::tryParse($line['unit_price'])),
                 'line_discount_pct' => ($line['discount_pct'] ?? '') !== '' ? $line['discount_pct'] : null,
                 'tax_code_id' => $line['tax_code_id'] ?? null,
                 'secondary_tax_code_id' => $line['secondary_tax_code_id'] ?? null,
@@ -942,7 +944,7 @@ new #[Title('Bill')] class extends Component
                             </td>
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Unit cost') }}</span>
-                                <x-amount-input model="lines.{{ $i }}.unit_price" class="lg:text-right" data-test="line-unit-price" />
+                                <x-amount-input model="lines.{{ $i }}.unit_price" :decimals="4" class="lg:text-right" data-test="line-unit-price" />
                             </td>
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Disc %') }}</span>

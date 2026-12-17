@@ -37,7 +37,7 @@ use Illuminate\Support\Facades\DB;
  *                              the rate on file when it first posts)
  *   lines: array<int, array{
  *     item_id: ?int, account_id: int, description: ?string,
- *     quantity: string|int|float, unit_price_cents: int,
+ *     quantity: string|int|float, unit_price_cents: int, unit_price_cents_precise?: ?string,
  *     line_discount_cents: ?int, line_discount_pct: ?string, tax_code_id: ?int,
  *     tax_override_cents: ?int, business_use_percent: string|int|float|null,
  *     class_id: ?int, location_id: ?int
@@ -145,6 +145,7 @@ final class SaveBill
                     0,
                     null,
                     $secondaryTaxCode,
+                    $line['unit_price_cents_precise'] ?? null,
                 );
 
                 // A tax amount only means something against a tax code: with no
@@ -172,6 +173,7 @@ final class SaveBill
                     'description' => $line['description'] ?? null,
                     'quantity' => $line['quantity'],
                     'unit_price_cents' => (int) $line['unit_price_cents'],
+                    'unit_price_cents_precise' => $line['unit_price_cents_precise'] ?? null,
                     'line_discount_cents' => $totals['discount_cents'],
                     'line_discount_pct' => $line['line_discount_pct'] ?? null,
                     'tax_code_id' => $taxCode?->id,

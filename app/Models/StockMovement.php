@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 #[Fillable([
     'company_id', 'item_id', 'movement_date',
-    'qty_change', 'unit_cost_cents', 'total_cost_cents',
+    'qty_change', 'unit_cost_cents', 'unit_cost_cents_precise', 'total_cost_cents',
     'source_type', 'source_id', 'source_line_id',
     'journal_entry_id', 'reversal_of_movement_id',
     'consumed_layers', 'notes',
@@ -60,6 +60,7 @@ class StockMovement extends Model
             'movement_date' => 'date:Y-m-d',
             'qty_change' => 'decimal:4',
             'unit_cost_cents' => 'integer',
+            'unit_cost_cents_precise' => 'decimal:6',
             'total_cost_cents' => 'integer',
             'consumed_layers' => 'array',
         ];

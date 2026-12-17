@@ -6,6 +6,7 @@ use App\Exceptions\Inventory\InsufficientStockException;
 use App\Models\Item;
 use App\Models\StockLayer;
 use App\Models\StockMovement;
+use App\Support\PrecisePrice;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -20,17 +21,17 @@ use RuntimeException;
  */
 class FifoCostingService implements InventoryCostingService
 {
-    public function recordReceipt(Item $item, string $qty, int $unitCostCents, MovementContext $ctx): StockMovement
+    public function recordReceipt(Item $item, string $qty, int $unitCostCents, MovementContext $ctx, ?string $unitCostCentsPrecise = null, ?int $totalCostCents = null): StockMovement
     {
         if ((float) $qty <= 0) {
             throw new RuntimeException('Receipt qty must be positive.');
         }
 
-        return DB::transaction(function () use ($item, $qty, $unitCostCents, $ctx) {
+        return DB::transaction(function () use ($item, $qty, $unitCostCents, $ctx, $unitCostCentsPrecise, $totalCostCents) {
             $item->refresh();
 
             $recvQty = (float) $qty;
-            $totalCost = (int) round($recvQty * $unitCostCents);
+            $totalCost = $totalCostCents ?? (int) round($recvQty * (float) ($unitCostCentsPrecise ?? $unitCostCents));
 
             $movement = StockMovement::create([
                 'company_id' => $item->company_id,
@@ -38,6 +39,7 @@ class FifoCostingService implements InventoryCostingService
                 'movement_date' => $ctx->movementDate->toDateString(),
                 'qty_change' => $qty,
                 'unit_cost_cents' => $unitCostCents,
+                'unit_cost_cents_precise' => $unitCostCentsPrecise,
                 'total_cost_cents' => $totalCost,
                 'source_type' => $ctx->sourceType,
                 'source_id' => $ctx->sourceId,
@@ -52,6 +54,7 @@ class FifoCostingService implements InventoryCostingService
                 'stock_movement_id' => $movement->id,
                 'qty_remaining' => $qty,
                 'unit_cost_cents' => $unitCostCents,
+                'unit_cost_cents_precise' => $unitCostCentsPrecise,
             ]);
 
             $this->refreshItemCaches($item);
@@ -94,7 +97,7 @@ class FifoCostingService implements InventoryCostingService
 
                 $available = (float) $layer->qty_remaining;
                 $take = min($available, $remaining);
-                $layerCost = (int) round($take * $layer->unit_cost_cents);
+                $layerCost = (int) round($take * (float) ($layer->unit_cost_cents_precise ?? $layer->unit_cost_cents));
 
                 $consumed[] = [
                     'layer_id' => $layer->id,
@@ -117,7 +120,8 @@ class FifoCostingService implements InventoryCostingService
                 throw InsufficientStockException::for($item, $qty, (string) $item->qty_on_hand_cached);
             }
 
-            $unitCostAvg = $issueQty > 0 ? (int) round($costCents / $issueQty) : 0;
+            $unitCostAvgExact = $issueQty > 0 ? $costCents / $issueQty : 0.0;
+            $unitCostAvg = (int) round($unitCostAvgExact);
 
             $movement = StockMovement::create([
                 'company_id' => $item->company_id,
@@ -125,6 +129,7 @@ class FifoCostingService implements InventoryCostingService
                 'movement_date' => $ctx->movementDate->toDateString(),
                 'qty_change' => '-'.ltrim($qty, '-'),
                 'unit_cost_cents' => $unitCostAvg,
+                'unit_cost_cents_precise' => PrecisePrice::fractionOrNull($unitCostAvgExact),
                 'total_cost_cents' => -$costCents,
                 'source_type' => $ctx->sourceType,
                 'source_id' => $ctx->sourceId,
@@ -190,6 +195,7 @@ class FifoCostingService implements InventoryCostingService
                 'movement_date' => $ctx?->movementDate?->toDateString() ?? $movement->movement_date->toDateString(),
                 'qty_change' => bcmul((string) $movement->qty_change, '-1', 4),
                 'unit_cost_cents' => $movement->unit_cost_cents,
+                'unit_cost_cents_precise' => $movement->unit_cost_cents_precise,
                 'total_cost_cents' => -$movement->total_cost_cents,
                 'source_type' => $ctx?->sourceType ?? $movement->source_type,
                 'source_id' => $ctx?->sourceId ?? $movement->source_id,
@@ -214,16 +220,18 @@ class FifoCostingService implements InventoryCostingService
     {
         $totals = StockLayer::query()
             ->where('item_id', $item->id)
-            ->selectRaw('COALESCE(SUM(qty_remaining), 0) as qty, COALESCE(SUM(qty_remaining * unit_cost_cents), 0) as value')
+            ->selectRaw('COALESCE(SUM(qty_remaining), 0) as qty, COALESCE(SUM(qty_remaining * COALESCE(unit_cost_cents_precise, unit_cost_cents)), 0) as value, COUNT(unit_cost_cents_precise) as precise_layers')
             ->first();
 
         $qty = (float) ($totals->qty ?? 0);
         $value = (float) ($totals->value ?? 0);
-        $avgCents = $qty > 0 ? (int) round($value / $qty) : 0;
+        $avgExact = $qty > 0 ? $value / $qty : 0.0;
 
         $item->forceFill([
             'qty_on_hand_cached' => $qty,
-            'unit_cost_cents_cached' => $avgCents,
+            'unit_cost_cents_cached' => (int) round($avgExact),
+            // The exact average is kept only when a layer really carries sub-cent cost.
+            'unit_cost_cents_precise_cached' => ((int) ($totals->precise_layers ?? 0)) > 0 ? PrecisePrice::fractionOrNull($avgExact) : null,
         ])->save();
     }
 }
