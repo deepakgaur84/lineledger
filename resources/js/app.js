@@ -188,6 +188,13 @@ document.addEventListener('alpine:init', () => {
          * leaving the tag uncompiled. Keeping the tag lean avoids that.
          */
         init() {
+            // Fork: a field opts in to more decimals with data-decimals on the
+            // wrapper, which keeps x-data the plain component name.
+            const places = Number.parseInt(this.$el.dataset.decimals ?? '', 10);
+            if (Number.isInteger(places)) {
+                this.decimals = places;
+            }
+
             const input = this.$refs.input;
 
             input.addEventListener('input', (event) => this.onInput(event));

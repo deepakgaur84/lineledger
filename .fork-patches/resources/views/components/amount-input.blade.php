@@ -25,7 +25,7 @@
     too. See [[blade-directive-in-flux-tag-backtracking]].
 --}}
 @php($attributes = $attributes->merge(['wire:model'.$modifiers => $model]))
-<div x-data="amountCalculator{{ (int) $decimals === 2 ? '' : '({ decimals: '.(int) $decimals.' })' }}" @click.outside="showTape = false" class="relative">
+<div x-data="amountCalculator" @if ((int) $decimals !== 2) data-decimals="{{ (int) $decimals }}" @endif @click.outside="showTape = false" class="relative">
     <flux:input
         x-ref="input"
         inputmode="decimal"

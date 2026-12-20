@@ -48,6 +48,7 @@
         [__('Due Date'), $invoice->due_date?->displayDate()],
         [__('Terms'), optional($invoice->terms)->name],
         [__('P.O. #'), $invoice->customer_po],
+        [__('Contract with'), $invoice->contract_contact],
         [__('Rep'), optional($invoice->salesRep)->display_name],
     ])->filter(fn ($pair) => filled($pair[1]))->values();
 
@@ -102,6 +103,7 @@
                 </tr>
             </table>
         </div>
+        @include('pdf.partials.sales-registration-numbers', ['at' => \App\Enums\RegistrationNumberPosition::UnderTitle, 'align' => 'left'])
     @endif
 
     @if ($logoPosition === 'center' && $logoHtml !== '')
@@ -116,6 +118,7 @@
         </div>
         <div class="double-rule"></div>
         <div class="center"><span class="title">{{ $design->title() }}</span></div>
+        @include('pdf.partials.sales-registration-numbers', ['at' => \App\Enums\RegistrationNumberPosition::UnderTitle, 'align' => 'center'])
         @if ($metaPairs->isNotEmpty())
             <table class="full meta-strip">
                 <tr>
@@ -154,6 +157,7 @@
                     @endif
                     @if ($templateName !== 'banner')
                         <div class="title {{ $design->longTitle() ? 'long' : '' }}">{{ $design->title() }}</div>
+                        @include('pdf.partials.sales-registration-numbers', ['at' => \App\Enums\RegistrationNumberPosition::UnderTitle])
                     @endif
                     <table class="meta-list" align="right">
                         @foreach ($metaPairs as $pair)
