@@ -29,6 +29,8 @@ permissions:
 
 jobs:
   ci:
+    # Fork: scheduled runs are off unless the repo variable SCHEDULED_RUNS is `on`.
+    if: github.event_name != 'schedule' || vars.SCHEDULED_RUNS == 'on'
     runs-on: ubuntu-latest
     strategy:
       matrix:
