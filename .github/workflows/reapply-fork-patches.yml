@@ -32,7 +32,8 @@ name: reapply-fork-patches
 on:
   push:
     branches: [main]
-  # Fork: no schedule — runs only on push or manually (Run workflow).
+  schedule:
+    - cron: '17 3 * * *'   # 03:17 UTC daily (mid-afternoon in NZ)
   workflow_dispatch:
     inputs:
       sync_upstream:

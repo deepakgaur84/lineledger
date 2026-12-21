@@ -12,7 +12,8 @@ name: ci-watchdog
 #   turn off: gh variable set CI_WATCHDOG_ENABLED --body false   (or delete the variable)
 # A manual "Run workflow" always runs, whatever the switch says, so you can check on demand.
 on:
-  # Fork: no schedule — runs only on push or manually (Run workflow).
+  schedule:
+    - cron: '23 */4 * * *'
   workflow_dispatch: {}
 
 permissions:
