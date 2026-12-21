@@ -21,8 +21,7 @@ on:
         default: false
   # Fork: the whole suite is slow, so pushes run only the tests that matter (see
   # .github/scripts/select-tests.sh) and the full suite runs here weekly (Sunday 12:00 UTC, Monday 1am NZ).
-  schedule:
-    - cron: '0 12 * * 0'
+  # Fork: no schedule — runs only on push or manually (Run workflow).
 
 # Least privilege: the test job only reads the tree.
 permissions:
