@@ -61,8 +61,7 @@ permissions:
 
 jobs:
   reapply:
-    # Scheduled runs are off unless the repo variable SCHEDULED_RUNS is `on`.
-    if: github.actor != 'github-actions[bot]' && (github.event_name != 'schedule' || vars.SCHEDULED_RUNS == 'on')
+    if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
