@@ -16,6 +16,6 @@ class LoginResponse implements LoginResponseContract
     {
         return $request->wantsJson()
             ? new JsonResponse(['two_factor' => false], 200)
-            : redirect()->intended($this->redirectPathForCurrentCompany($request, Fortify::redirects('login')));
+            : redirect()->intended($this->captureLoginPath($request, $this->redirectPathForCurrentCompany($request, Fortify::redirects('login'))));
     }
 }
